@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="blackout-mark.svg" alt="Breaking Circuits mechanical griffin shield" width="150">
+  <img src="blackout-hero.webp" alt="BC's Blackout — Breaking Circuits mechanical griffin in metallic armor with violet circuitry. Discover. Defend. Reclaim." width="760">
 </p>
 
 <h1 align="center">BC's Blackout</h1>
