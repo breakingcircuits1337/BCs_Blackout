@@ -129,7 +129,8 @@ def case(state, ref, events=(), now=None):
             "law": law, "request_state": request.get("state", "unknown"),
             "review_reason": assessment(request, now), "routing": route(law),
             "generated_at": utc(now), "timeline": timeline(request, related),
-            "history_scope": "Selected request log plus broker-level manual exposure events; not a complete mailbox history."}
+            "history_scope": "Selected request log plus up to 1,000 broker-level manual exposure events; not a complete mailbox history.",
+            "history_may_be_truncated": len(related) >= 1000}
 
 def json_bytes(value):
     return (json.dumps(value, indent=2, ensure_ascii=True, sort_keys=True) + "\n").encode("utf-8")
@@ -238,6 +239,19 @@ def verify(raw):
             if (not all(isinstance(n,str) for n in expected) or len(expected) != len(set(expected))
                     or set(expected) != set(names) - {"manifest.json"}):
                 raise ValueError("Manifest member mismatch")
+            attachments = manifest.get("attachments")
+            if not isinstance(attachments, list) or not all(isinstance(item, dict) for item in attachments):
+                raise ValueError("Invalid attachment provenance")
+            declared = [item.get("name") for item in attachments]
+            actual = {name for name in names if name.startswith("evidence-") and name != "evidence-notes.txt"}
+            if (not all(isinstance(name, str) for name in declared) or len(declared) != len(set(declared))
+                    or set(declared) != actual or len(declared) > MAX_ATTACHMENTS
+                    or any(item.get("kind") not in ATTACHMENT_KINDS or
+                           item.get("provenance") != "user_selected_unverified_copy" or
+                           not item["name"].startswith("evidence-" + str(index).zfill(2) + "-" + item["kind"] + ".")
+                           for index, item in enumerate(attachments, 1))
+                    or any(item.file_size > MAX_ATTACHMENT for item in info if item.filename in actual)):
+                raise ValueError("Attachment manifest mismatch")
             for item in records:
                 content = archive.read(item["name"])
                 if item.get("bytes") != len(content) or item.get("sha256") != sha(content):

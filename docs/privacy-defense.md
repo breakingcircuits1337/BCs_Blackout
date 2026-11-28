@@ -230,6 +230,6 @@ Vault users receive an encrypted ZIP envelope in the existing outbox and must ex
 
     python privacy_defense.py complaint verify /path/to/complaint-package.zip
 
-The verifier reads a plaintext package without extracting files, rejects unexpected/duplicate members and compares member sizes and SHA-256 hashes with the manifest. It also returns a whole-package SHA-256 digest. Keep that digest separately if you want a later comparison. An unsigned manifest is not a digital signature, trusted timestamp, independent chain of custody, or proof that the underlying claims are true. A malicious party could replace the manifest and all files. The tool does not validate attachments or sign/file complaints.
+The verifier reads a plaintext package without extracting files, rejects unexpected/duplicate members, checks attachment declarations and compares member sizes and SHA-256 hashes with the manifest. It also returns a whole-package SHA-256 digest. Keep that digest separately if you want a later comparison. An unsigned manifest is not a digital signature, trusted timestamp, independent chain of custody, or proof that the underlying claims are true. A malicious party could replace the manifest and all files. The tool does not validate attachments or sign/file complaints.
 
     python -m unittest test_regulatory_evidence -v
