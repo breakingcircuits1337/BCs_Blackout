@@ -1,4 +1,4 @@
-# BC's Blackout (experimental)
+# BC's Blackout — technical guide
 
 The original CLI remains unchanged. This companion uses only the Python standard library and reads the existing registry and request state without modifying them. It requires the full repository (including brokers.json).
 
@@ -252,7 +252,7 @@ The monitoring switch schedules checks in the running application at an interval
 
 ### Packaging and installation
 
-The desktop build workflow produces native portable packages on Windows, Linux and macOS, plus a per-user Windows Inno Setup installer. It uploads build artifacts to the workflow run, not a public release. The packages are unsigned preview builds; verify the source/run before installing. Windows SmartScreen and macOS Gatekeeper may warn or block unsigned builds; do not disable system protections. Use source execution if your system does not trust the binary. Linux and macOS archives preserve executable permissions and symlinks.
+The desktop build workflow produces native portable packages on Windows, Linux and macOS, plus a per-user Windows Inno Setup installer. It uploads build artifacts to the workflow run. The separate version-tag release workflow validates and gathers these into a draft release for maintainer approval. The packages are unsigned preview builds; verify the source/run before installing. Windows SmartScreen and macOS Gatekeeper may warn or block unsigned builds; do not disable system protections. Use source execution if your system does not trust the binary. Linux and macOS archives preserve executable permissions and symlinks.
 
 To build on your own platform:
 

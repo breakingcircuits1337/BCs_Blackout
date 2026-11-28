@@ -51,7 +51,7 @@ On Linux, Tkinter may require the distribution's python3-tk package. The legacy 
 4. Prepare a targeted request; review and send it manually. Record submission only after you actually submit.
 5. Run CPEMS periodically, manually verify removals, and prepare reviewed evidence if escalation is appropriate.
 
-See [the user guide](docs/BLACKOUT_QUICKSTART.md) and [full technical guide](docs/privacy-defense.md).
+See [the user guide](docs/BLACKOUT_QUICKSTART.md), [legacy CLI reference](docs/LEGACY_CLI.md) and [full technical guide](docs/privacy-defense.md).
 
 ## Command-line workflows
 
