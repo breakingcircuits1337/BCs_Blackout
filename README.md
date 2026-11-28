@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="blackout-hero.webp" alt="BC's Blackout — Breaking Circuits mechanical griffin in metallic armor with violet circuitry. Discover. Defend. Reclaim." width="760">
+  <img src="./blackout-mark.svg" alt="BC’s Blackout — Breaking Circuits mechanical griffin shield" width="200">
 </p>
 
 <h1 align="center">BC's Blackout</h1>
@@ -7,9 +7,9 @@
 <p align="center">Open-source, local-first personal privacy defense.<br>Human controlled. Evidence first. No mandatory account or subscription.</p>
 
 <p align="center">
-  <a href="https://github.com/breakingcircuits1337/f-ck_data_brokers/actions/workflows/tests.yml">Tests</a> ·
-  <a href="https://github.com/breakingcircuits1337/f-ck_data_brokers/actions/workflows/security.yml">Security checks</a> ·
-  <a href="https://github.com/breakingcircuits1337/f-ck_data_brokers/releases">Releases</a> ·
+  <a href="https://github.com/breakingcircuits1337/BCs_Blackout/actions/workflows/tests.yml">Tests</a> ·
+  <a href="https://github.com/breakingcircuits1337/BCs_Blackout/actions/workflows/security.yml">Security checks</a> ·
+  <a href="https://github.com/breakingcircuits1337/BCs_Blackout/releases">Releases</a> ·
   <a href="LICENSE">MIT license</a>
 </p>
 
@@ -36,7 +36,7 @@ Blackout is not a guarantee of deletion, an automated people-search service, leg
 
 ## Get started
 
-**Desktop:** when an approved public release is available, download the matching platform artifact from [Releases](https://github.com/breakingcircuits1337/f-ck_data_brokers/releases). Verify SHA256SUMS before installing. Packages are unsigned unless explicitly marked otherwise; do not disable system protections. Until then, run from source or review CI artifacts from a trusted build.
+**Desktop:** when an approved public release is available, download the matching platform artifact from [Releases](https://github.com/breakingcircuits1337/BCs_Blackout/releases). Verify SHA256SUMS before installing. Packages are unsigned unless explicitly marked otherwise; do not disable system protections. Until then, run from source or review CI artifacts from a trusted build.
 
 Clone or download the **whole repository** (the companion uses bundled resources).
 
