@@ -1,0 +1,26 @@
+<section id="operations" class="ops">
+<div class="ops-heading"><div><p class="ops-kicker">LOCAL PRIVACY DEFENSE / OPERATIONS</p><h2>Personal Privacy Operations Center</h2><p>Investigate, prioritize and track your own data exposure. No external queries or automatic sending.</p></div><button type="button" id="ops-refresh">Refresh snapshot</button></div>
+<p id="ops-generated" class="ops-muted"></p>
+<div class="ops-kpis" id="ops-kpis"></div>
+<div class="ops-analytics">
+<section class="ops-panel"><h3>Exposure breakdown</h3><p>Latest state per recorded broker ID. Alias cases remain distinct.</p><div id="ops-exposure-bars"></div></section>
+<section class="ops-panel"><h3>Remediation progress</h3><p id="ops-progress-text"></p><div id="ops-progress-bar" class="ops-progress" role="progressbar" aria-label="Verified listing removal share" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div><p>Broker claims and no-record replies are not independently verified removals.</p><div id="ops-request-bars"></div></section>
+<section class="ops-panel"><h3>Broker risk ranking</h3><p>Canonical directory entries, excluding platforms. Priority is triage, not proof of exposure or misconduct.</p><div id="ops-risk-bars"></div></section>
+</div>
+<section class="ops-panel"><h3>Investigation workspace</h3><p>Search canonical broker groups, open a case, or inspect the underlying evidence and related request history.</p>
+<div class="ops-filters">
+<label>Search <input id="ops-search" type="search" placeholder="Broker, ID or website host" autocomplete="off"></label>
+<label>Priority <select id="ops-priority"><option value="">All</option><option>critical</option><option>high</option><option>medium</option><option>unknown</option></select></label>
+<label>Category <select id="ops-category"><option value="">All</option></select></label>
+<label>Exposure <select id="ops-exposure"><option value="">All</option><option value="unknown">No recorded case</option><option>suspected</option><option>confirmed</option><option>removal_requested</option><option>reported_removed</option><option>verified_removed</option><option>reappeared</option><option>dismissed</option></select></label>
+<label>Request state <select id="ops-request"><option value="">All</option><option value="none">No requests</option></select></label>
+<label>Deadline <select id="ops-deadline"><option value="">All</option><option value="overdue">Overdue</option><option value="due_soon">Due within 7 days</option><option value="scheduled">Scheduled</option><option value="needs_review">Needs review</option><option value="not_sent">Not sent</option><option value="closed">Closed</option><option value="unknown">Unknown</option></select></label>
+<label>Queue <select id="ops-queue"><option value="">All entries</option><option value="leads">Investigation leads</option><option value="cases">Recorded exposure</option><option value="reviewed">Source-backed</option><option value="skipped">Skipped</option></select></label>
+<label>Sort <select id="ops-sort"><option value="risk">Priority</option><option value="deadline">Earliest deadline</option><option value="name">Broker name</option></select></label>
+<button type="button" id="ops-reset">Reset filters</button></div>
+<div class="ops-workspace"><div class="ops-results"><p id="ops-result-count" aria-live="polite"></p><div class="scroll"><table><thead><tr><th>Broker</th><th>Priority</th><th>Exposure</th><th>Requests</th><th>Deadline</th></tr></thead><tbody id="ops-results"></tbody></table></div><div class="ops-pages"><button type="button" id="ops-prev">Previous</button><span id="ops-page"></span><button type="button" id="ops-next">Next</button></div></div>
+<aside class="ops-detail" aria-label="Selected broker investigation"><h3 id="ops-selected">Select a broker</h3><div id="ops-detail"></div><button type="button" id="ops-graph" hidden>Explore relationships</button></aside></div>
+</section>
+<section class="ops-panel"><h3>Response deadline queue</h3><p>Initial-response timers from the existing request tracker; not legal determinations. Follow-up notice timers are excluded because draft time is not proof of sending. Refresh to recalculate.</p><p id="ops-deadline-summary"></p><div class="scroll"><table><thead><tr><th>Broker</th><th>Reference</th><th>Request state</th><th>Tracker deadline (UTC)</th><th>Queue</th></tr></thead><tbody id="ops-deadlines"></tbody></table></div><p id="ops-deadline-limit"></p></section>
+<noscript><p>The interactive operations center requires JavaScript. The original read-only tables are available below.</p></noscript>
+</section>

@@ -284,3 +284,5 @@ Run `python privacy_defense.py dashboard` for a local, read-only dashboard, brok
 Source-backed broker intelligence is available via `python privacy_defense.py intelligence --reviewed-only --canonical-only` and `python privacy_defense.py intelligence-status`. See the [intelligence guide](docs/privacy-defense.md#source-backed-broker-intelligence) for coverage and limitations.
 
 Privacy-preserving discovery: run `python privacy_defense.py discover plan` for offline investigation leads, or `python privacy_defense.py discover scan --help` to analyze your own locally copied evidence. See [the discovery guide](docs/privacy-defense.md#privacy-preserving-exposure-discovery).
+
+The [Personal Privacy Operations Center](docs/privacy-defense.md#personal-privacy-operations-center) adds interactive filters, exposure and remediation analytics, broker risk rankings, response deadline queues and a unified read-only investigation workspace. Launch with `python privacy_defense.py dashboard`.

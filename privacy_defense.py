@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import urlsplit
 import broker_intelligence as bi
 import exposure_discovery as discovery
+import privacy_operations as operations
 
 ROOT = Path(__file__).resolve().parent
 STATES = ("suspected", "confirmed", "removal_requested", "reported_removed",
@@ -248,7 +249,8 @@ def model(home=None, bundled=None, review_file=None):
     request_rows = []
     for ref, req in requests.items():
         request_rows.append({"ref": ref, "broker": req.get("broker", ""),
-                             "status": req.get("state", "unknown"), "due_at": req.get("due_at", 0)})
+                             "status": req.get("state", "unknown"), "due_at": req.get("due_at", 0),
+                             "sent_at": req.get("sent_at", 0)})
     for row in rows:
         row["exposure"] = observed.get(row["id"], {}).get("status", "unknown")
         row["skipped"] = row["id"] in skipped
@@ -269,6 +271,10 @@ def render(data, nonce=None):
     graph_ui = (ROOT / "privacy_graph.html").read_text(encoding="utf-8")
     graph_script = (ROOT / "privacy_graph.js").read_text(encoding="utf-8")
     graph_css = (ROOT / "privacy_graph.css").read_text(encoding="utf-8")
+    ops_ui = (ROOT / "privacy_operations.html").read_text(encoding="utf-8")
+    ops_css = (ROOT / "privacy_operations.css").read_text(encoding="utf-8")
+    ops_script = (ROOT / "privacy_operations.js").read_text(encoding="utf-8")
+    ops_payload = html.escape(json.dumps(operations.build(data), ensure_ascii=True), quote=True)
     graph_payload = html.escape(json.dumps(data["graph"], ensure_ascii=True), quote=True)
     esc = lambda x: html.escape(str(x), quote=True)
     rows = data["brokers"]
@@ -291,7 +297,7 @@ def render(data, nonce=None):
              ("Verified listing removed", observed.get("verified_removed", 0)),
              ("Reappeared", observed.get("reappeared", 0))]
     return ("<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width'>"
-            "<title>Privacy Defense</title><style>"
+            "<title>Personal Privacy Operations Center</title><style>"
             "*{box-sizing:border-box}body{margin:0;background:#101820;color:#e1e9ee;font:16px system-ui,sans-serif}"
             "main{max-width:1280px;margin:auto;padding:32px}h1{font-size:2.4rem;margin:0}h2{margin-top:2rem}"
             "p{color:#b5c4cf}nav{display:flex;gap:16px;flex-wrap:wrap}a{color:#82e3cf}.cards{display:grid;"
@@ -300,9 +306,10 @@ def render(data, nonce=None):
             ".card strong{display:block;font-size:2rem;color:#82e3cf}.scroll{overflow:auto;max-height:520px}"
             "table{border-collapse:collapse;width:100%;background:#18252e}th,td{text-align:left;padding:12px;"
             "border-bottom:1px solid #334954;overflow-wrap:anywhere}th{position:sticky;top:0;background:#253743}"
-             + graph_css + "</style><main><h1>Personal Privacy Defense</h1><p>Local dashboard · no external requests · read-only</p>"
-            "<nav><a href='#directory'>Broker intelligence</a><a href='#exposure'>Exposure</a>"
-            "<a href='#discovery'>Discovery</a><a href='#requests'>Requests</a><a href='#graph'>Relationships</a></nav><div class='cards'>" +
+             + graph_css + ops_css + "</style><main><h1>Personal Privacy Defense</h1><p>Local dashboard · no external requests · read-only</p>"
+            "<nav><a href='#operations'>Operations center</a><a href='#directory'>Broker intelligence</a><a href='#exposure'>Exposure</a>"
+            "<a href='#discovery'>Discovery</a><a href='#requests'>Requests</a><a href='#graph'>Relationships</a></nav>" +
+            ops_ui + "<div id=\"ops-payload\" hidden>" + ops_payload + "</div><h2>Original overview and reference tables</h2><div class='cards'>" +
             "".join("<div class='card'><strong>" + esc(v) + "</strong>" + esc(k) + "</div>" for k, v in cards) +
             "</div><h2 id='exposure'>Exposure records</h2><p>Manual evidence only. A missing listing is not proof of complete deletion.</p>" +
             table(("Broker", "State", "Evidence type", "Evidence host", "Recorded"),
@@ -328,7 +335,7 @@ def render(data, nonce=None):
                     v["channel_freshness"]) for v in rows if v["review_origin"] != "none"]) +
             "<h2 id='graph'>Relationship graph</h2><p>Shared domains are observed associations, not ownership. Reviewed links require sources.</p>" +
             graph_ui + "<div id=\"graph-payload\" hidden>" + graph_payload + "</div>" +
-            "<script nonce=\"" + esc(nonce) + "\">" + graph_script + "</script>" +
+            "<script nonce=\"" + esc(nonce) + "\">" + graph_script + "\n" + ops_script + "</script>" +
             table(("Shared domain", "Associated brokers"), [(c["domain"], ", ".join(names.get(k,k) for k in c["brokers"]))
                   for c in graph["shared_domains"]]) +
             table(("From", "Relationship", "To", "Confidence", "Source"),
