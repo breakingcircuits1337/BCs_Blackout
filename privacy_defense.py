@@ -349,7 +349,7 @@ def render(data, nonce=None):
             "<p>Run <code>python privacy_defense.py discover plan</code> or <code>python privacy_defense.py discover scan --help</code> in a private terminal.</p>" +
             "<h2 id='requests'>Request history</h2><p>Legacy request states are not independent verification.</p>" +
             table(("Reference", "Broker", "State", "Due (UTC)"),
-                  [(v["ref"], names.get(v["broker"], v["broker"]), v["status"], date(v["due_at"]) for v in data["requests"]]) +
+                  [(v["ref"], names.get(v["broker"], v["broker"]), v["status"], date(v["due_at"])) for v in data["requests"]]) +
             "<h2 id='directory'>Broker intelligence</h2><p>Heuristic priorities are tentative. Unknown does not mean safe. Use browser Find to search.</p>" +
             table(("ID", "Broker", "Category", "Priority", "Confidence", "Basis", "Source", "Channel", "Exposure", "Skipped"),
                   [(v["id"], v["name"], v["category"], v["priority"], v["confidence"], v["basis"], v["source"],
@@ -370,11 +370,10 @@ def render(data, nonce=None):
                    for e in graph["edges"] if e["kind"] in ("parent_of", "affiliate_of", "data_provider_to")]) +
             "</main></html>")
 
-def dashboard(home, port, review_file=None):
-    """Bind loopback only; random route and strict Host prevent casual cross-origin access."""
-    # Unlock in the terminal before starting the HTTP server, never in a request handler.
+def create_dashboard_server(home, port=0, review_file=None):
+    """Construct the same read-only loopback server for CLI and desktop."""
     if security.is_vault(home):
-        security.read_state(home)
+        security.read_state(home, allow_prompt=False)
     route = "/" + secrets.token_urlsafe(24)
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):
@@ -400,8 +399,22 @@ def dashboard(home, port, review_file=None):
             self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'nonce-" + nonce + "'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'")
             self.end_headers()
             self.wfile.write(body)
-    with HTTPServer(("127.0.0.1", port), Handler) as server:
-        print("Open http://127.0.0.1:" + str(server.server_port) + route + " (Ctrl+C to stop)", flush=True)
+    class LocalServer(HTTPServer):
+        def get_request(self):
+            connection, address = super().get_request()
+            connection.settimeout(5)
+            return connection, address
+    server = LocalServer(("127.0.0.1", port), Handler)
+    return server, "http://127.0.0.1:" + str(server.server_port) + route
+
+
+def dashboard(home, port, review_file=None):
+    """Unlock in the terminal before starting the read-only server."""
+    if security.is_vault(home):
+        security.read_state(home)
+    server, url = create_dashboard_server(home, port, review_file)
+    with server:
+        print("Open " + url + " (Ctrl+C to stop)", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

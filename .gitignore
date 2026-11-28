@@ -14,3 +14,7 @@ vault-backups/
 *.vault
 .private-*
 complaint-exports/
+build/
+dist/
+release/
+*.spec
