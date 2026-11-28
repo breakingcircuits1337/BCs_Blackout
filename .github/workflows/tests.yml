@@ -5,6 +5,7 @@ name: Tests
 # someone's computer, a real email address, a phone number or a key fails here before it can be merged.
 
 on:
+  workflow_call:
   push:
   pull_request:
 
@@ -12,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: tests-${{ github.ref }}
+  group: tests-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

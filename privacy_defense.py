@@ -18,6 +18,7 @@ import cpems
 import privacy_store as security
 import regulatory_evidence as regulatory
 import metadata_store as metadata
+import blackout_brand as brand
 
 ROOT = Path(__file__).resolve().parent
 STATES = ("suspected", "confirmed", "removal_requested", "reported_removed",
@@ -248,6 +249,7 @@ def model(home=None, bundled=None, review_file=None, allow_prompt=True):
 def render(data, nonce=None):
     """Render escaped, read-only HTML with a nonce-protected local graph script."""
     nonce = nonce or secrets.token_urlsafe(24)
+    mark = (ROOT / "blackout-mark.svg").read_text(encoding="utf-8")
     graph_ui = (ROOT / "privacy_graph.html").read_text(encoding="utf-8")
     graph_script = (ROOT / "privacy_graph.js").read_text(encoding="utf-8")
     graph_css = (ROOT / "privacy_graph.css").read_text(encoding="utf-8")
@@ -299,8 +301,11 @@ def render(data, nonce=None):
              ("Verified listing removed", observed.get("verified_removed", 0)),
              ("Reappeared", observed.get("reappeared", 0))]
     return ("<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width'>"
-            "<title>Personal Privacy Operations Center</title><style>"
-            "*{box-sizing:border-box}body{margin:0;background:#101820;color:#e1e9ee;font:16px system-ui,sans-serif}"
+            "<title>BC&#39;s Blackout | Personal Privacy Operations Center</title><style>"
+            "*{box-sizing:border-box}body{margin:0;background:#0c111b;color:#e1e9ee;font:16px system-ui,sans-serif}"
+            ".blackout-brand{display:flex;align-items:center;gap:18px;padding:20px 0 26px;border-bottom:1px solid #53627b;margin-bottom:24px}"
+            ".blackout-brand svg{width:92px;height:92px;flex:none}.blackout-brand h1{color:#e6e5ee;letter-spacing:.08em}"
+            ".blackout-brand small{color:#b9a4ff;letter-spacing:.18em;font-weight:700}.blackout-brand p{margin:6px 0 0}"
             "main{max-width:1280px;margin:auto;padding:32px}h1{font-size:2.4rem;margin:0}h2{margin-top:2rem}"
             "p{color:#b5c4cf}nav{display:flex;gap:16px;flex-wrap:wrap}a{color:#82e3cf}.cards{display:grid;"
             "grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:24px 0}"
@@ -308,7 +313,9 @@ def render(data, nonce=None):
             ".card strong{display:block;font-size:2rem;color:#82e3cf}.scroll{overflow:auto;max-height:520px}"
             "table{border-collapse:collapse;width:100%;background:#18252e}th,td{text-align:left;padding:12px;"
             "border-bottom:1px solid #334954;overflow-wrap:anywhere}th{position:sticky;top:0;background:#253743}"
-             + graph_css + ops_css + "</style><main><h1>Personal Privacy Defense</h1><p>Local dashboard · no external requests · read-only</p>"
+             + graph_css + ops_css + "</style><main><header class='blackout-brand'>" + mark +
+             "<div><small>BREAKING CIRCUITS</small><h1>BC&#39;S BLACKOUT</h1><p>Discover. Defend. Reclaim. · v" + esc(brand.VERSION) +
+             " · Local dashboard · read-only</p></div></header>"
             "<nav><a href='#operations'>Operations center</a><a href='#monitoring'>CPEMS</a><a href='#regulatory'>Regulatory review</a><a href='#directory'>Broker intelligence</a><a href='#exposure'>Exposure</a>"
             "<a href='#discovery'>Discovery</a><a href='#requests'>Requests</a><a href='#graph'>Relationships</a></nav>" +
             ops_ui + "<div id=\"ops-payload\" hidden>" + ops_payload + "</div>" + monitor_panel + regulatory_panel + "<h2>Original overview and reference tables</h2><div class='cards'>" +

@@ -1,0 +1,6 @@
+"""Product identity; storage identifiers and legacy CLI contracts stay stable."""
+PRODUCT = "BC's Blackout"
+PUBLISHER = "Breaking Circuits"
+VERSION = "1.0.0"
+TAGLINE = "Discover. Defend. Reclaim."
+EXECUTABLE = "Blackout"

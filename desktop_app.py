@@ -7,13 +7,15 @@ import sys
 import webbrowser
 
 import desktop_core as core
+import blackout_brand as brand
 import fuck_data_brokers as legacy
 import privacy_defense as defense
 import privacy_store as security
 import regulatory_evidence as regulatory
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Personal Privacy Defense desktop")
+    parser = argparse.ArgumentParser(description=brand.PRODUCT + " desktop")
+    parser.add_argument("--version", action="version", version=brand.PRODUCT + " " + brand.VERSION)
     parser.add_argument("--data-dir", type=Path, help="Private local application directory")
     parser.add_argument("--self-test", action="store_true", help="Packaged offline resource/crypto smoke test")
     parser.add_argument("--gui-smoke", action="store_true", help="Open and close a fixture window; no real user data")
@@ -37,16 +39,26 @@ def launch(home, smoke=False):
 
     session = core.DesktopSession(home)
     root = tk.Tk()
-    root.title("Personal Privacy Defense | Operations Center")
-    root.geometry("860x650")
-    root.minsize(620, 500)
+    root.title(brand.PRODUCT + " | Operations Center")
+    mark = tk.PhotoImage(file=str(defense.ROOT / "blackout-mark.png"))
+    root.iconphoto(True, mark)
+    root.geometry("900x760")
+    root.minsize(660, 690)
     style = ttk.Style(root)
     style.configure("Title.TLabel", font=("TkDefaultFont", 20, "bold"))
     style.configure("Heading.TLabel", font=("TkDefaultFont", 12, "bold"))
     panel = ttk.Frame(root, padding=24)
     panel.pack(fill="both", expand=True)
-    ttk.Label(panel, text="PERSONAL PRIVACY DEFENSE", style="Title.TLabel").pack(anchor="w")
-    ttk.Label(panel, text="Local desktop • Human controlled • No automatic filing or sending").pack(anchor="w", pady=(4, 18))
+    brand_header = ttk.Frame(panel)
+    brand_header.pack(fill="x", pady=(0, 14))
+    mark_small = mark.subsample(2, 2)
+    ttk.Label(brand_header, image=mark_small).pack(side="left", padx=(0, 12))
+    wordmark = ttk.Frame(brand_header)
+    wordmark.pack(side="left", fill="x", expand=True)
+    ttk.Label(wordmark, text=brand.PUBLISHER.upper(), style="Heading.TLabel").pack(anchor="w")
+    ttk.Label(wordmark, text=brand.PRODUCT, style="Title.TLabel").pack(anchor="w")
+    ttk.Label(wordmark, text=brand.TAGLINE + "  |  v" + brand.VERSION).pack(anchor="w")
+    ttk.Label(panel, text="Local desktop • Human controlled • No automatic filing or sending").pack(anchor="w", pady=(0, 12))
     status = tk.StringVar(value="Locked")
     ttk.Label(panel, textvariable=status, wraplength=760, justify="left").pack(anchor="w", pady=(0, 12))
     unlocked_buttons = []

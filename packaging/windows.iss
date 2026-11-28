@@ -1,26 +1,31 @@
 [Setup]
-AppName=Personal Privacy Defense
-AppVersion=0.9.0-preview
+AppName=BC's Blackout
+AppVersion=1.0.0
+AppPublisher=Breaking Circuits
+SetupIconFile=blackout.ico
 AppId=PersonalPrivacyDefense
 DefaultDirName={localappdata}\Programs\PrivacyDefense
-DefaultGroupName=Personal Privacy Defense
+DefaultGroupName=BC's Blackout
 PrivilegesRequired=lowest
 OutputDir=..\release
-OutputBaseFilename=privacy-defense-windows-setup
+OutputBaseFilename=blackout-1.0.0-windows-setup
 Compression=lzma2
 SolidCompression=yes
-UninstallDisplayIcon={app}\PrivacyDefense.exe
+UninstallDisplayIcon={app}\Blackout.exe
 DisableProgramGroupPage=yes
 
 [Files]
-Source: "..\dist\PrivacyDefense\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\dist\Blackout\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[InstallDelete]
+Type: files; Name: "{app}\PrivacyDefense.exe"
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 
 [Icons]
-Name: "{group}\Personal Privacy Defense"; Filename: "{app}\PrivacyDefense.exe"
-Name: "{userdesktop}\Personal Privacy Defense"; Filename: "{app}\PrivacyDefense.exe"; Tasks: desktopicon
+Name: "{group}\BC's Blackout"; Filename: "{app}\Blackout.exe"
+Name: "{userdesktop}\BC's Blackout"; Filename: "{app}\Blackout.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\PrivacyDefense.exe"; Description: "Launch Personal Privacy Defense"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Blackout.exe"; Description: "Launch BC's Blackout"; Flags: nowait postinstall skipifsilent

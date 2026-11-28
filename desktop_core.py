@@ -16,7 +16,7 @@ import vault_recovery
 ASSETS = ("brokers.json", "more_brokers.json", "platforms.json", "learned.json",
           "broker_intelligence.json", "privacy_graph.html", "privacy_graph.js",
           "privacy_graph.css", "privacy_operations.html", "privacy_operations.js",
-          "privacy_operations.css")
+          "privacy_operations.css", "blackout-mark.svg", "blackout-mark.png")
 
 class DesktopSession:
     def __init__(self, home):
@@ -245,8 +245,11 @@ def self_test():
             if metadata.storage(folder, metadata.MONITOR) != "encrypted":
                 raise RuntimeError("Packaged encrypted monitoring smoke test failed")
             data = defense.model(folder, allow_prompt=False)
-            if not data["brokers"] or "Personal Privacy Operations Center" not in defense.render(data):
-                raise RuntimeError("Packaged dashboard smoke test failed")
+            page = defense.render(data)
+            if not data["brokers"] or "Personal Privacy Operations Center" not in page or "BLACKOUT" not in page:
+                raise RuntimeError("Packaged Blackout branding or dashboard smoke test failed")
+            if not (defense.ROOT / "blackout-mark.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):
+                raise RuntimeError("Packaged icon is invalid")
         finally:
             session.lock()
     return True

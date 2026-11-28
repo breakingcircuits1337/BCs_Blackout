@@ -1,5 +1,4 @@
-# Security policy
-
+# BC's Blackout security policy
 Please report vulnerabilities privately using GitHub private vulnerability reporting if enabled, or request a private contact through the repository without posting personal data, credentials, exploit details, or private files publicly. Do not include live identity information in issues or pull requests.
 
 The optional vault protects the identity/request state, newly generated drafts and migrated metadata at rest. It is not a complete security audit or a substitute for a trusted operating system, private account, disk encryption, and safe mailbox practices. See THREAT_MODEL.md and the vault guide before enabling. Older versions of the CLI do not support the encrypted state format; do not downgrade against a vaulted application directory.
