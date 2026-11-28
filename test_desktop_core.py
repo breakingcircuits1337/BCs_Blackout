@@ -58,6 +58,15 @@ class DesktopCoreTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.session.prepare_one(key)
 
+    def test_manual_exposure_recheck(self):
+        self.setup_profile()
+        key = next(k for k in self.session.state()["brokers"] if not k.startswith("app-"))
+        url = "https://example.org/listing?private=fixture"
+        self.session.record_manual(key, "confirmed", "public_listing", url)
+        self.session.record_manual(key, "verified_removed", "manual_recheck", url)
+        self.session.record_manual(key, "reappeared", "manual_recheck", url)
+        self.assertEqual(defense.exposures(self.home)[key]["status"], "reappeared")
+
     def test_monitor_offline(self):
         self.setup_profile()
         with patch("socket.create_connection", side_effect=AssertionError("network forbidden")):
@@ -69,11 +78,12 @@ class DesktopCoreTests(unittest.TestCase):
         self.session.unlock()
         url = self.session.start_dashboard()
         self.assertEqual(url, self.session.start_dashboard())
-        with urllib.request.urlopen(url, timeout=10) as response:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(url, timeout=10) as response:
             self.assertEqual(response.status, 200)
             self.assertIn("default-src 'none'", response.headers["Content-Security-Policy"])
         with self.assertRaises(urllib.error.HTTPError) as exc:
-            urllib.request.urlopen(urllib.request.Request(url, headers={"Host":"invalid.example.org"}), timeout=10)
+            opener.open(urllib.request.Request(url, headers={"Host":"invalid.example.org"}), timeout=10)
         self.assertEqual(exc.exception.code, 404)
         self.session.lock()
         self.assertIsNone(self.session.server)

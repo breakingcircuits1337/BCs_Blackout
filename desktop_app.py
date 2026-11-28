@@ -52,6 +52,7 @@ def launch(home, smoke=False):
     unlocked_buttons = []
     children = set()
     timer = None
+    scheduled_minutes = 60
     seen_alerts = set()
     interval = tk.StringVar(value="60")
     schedule_on = tk.BooleanVar(value=False)
@@ -113,6 +114,8 @@ def launch(home, smoke=False):
         refresh()
 
     def unlock():
+        if session.unlocked:
+            return
         phrase = None
         if session.vaulted():
             phrase = simpledialog.askstring("Unlock vault", "Vault passphrase", show="*", parent=root)
@@ -171,8 +174,7 @@ def launch(home, smoke=False):
         place.pack(fill="x", pady=(0, 10))
         def save():
             session.setup(place=labels.get(place.get(), ""), **{k:v.get() for k,v in fields.items()})
-            children.discard(child)
-            child.destroy()
+            close_windows()
             refresh()
             messagebox.showinfo("Setup complete", "Bundled public directory imported locally. No requests sent.", parent=root)
         button(form, "Save profile and import bundled directory", save, private=False)
@@ -230,10 +232,10 @@ def launch(home, smoke=False):
             error(exc)
             return
         if session.unlocked and schedule_on.get():
-            timer = root.after(int(interval.get()) * 60000, schedule_tick)
+            timer = root.after(scheduled_minutes * 60000, schedule_tick)
 
     def configure_schedule():
-        nonlocal timer
+        nonlocal timer, scheduled_minutes
         if not schedule_on.get():
             cancel_schedule()
             return
@@ -243,7 +245,8 @@ def launch(home, smoke=False):
                 raise ValueError("Choose a monitoring interval between 5 and 1440 minutes")
             if timer is not None:
                 root.after_cancel(timer)
-            timer = root.after(minutes * 60000, schedule_tick)
+            scheduled_minutes = minutes
+            timer = root.after(scheduled_minutes * 60000, schedule_tick)
         except (ValueError, tk.TclError):
             cancel_schedule()
             raise ValueError("Choose a monitoring interval between 5 and 1440 minutes")
@@ -317,6 +320,36 @@ def launch(home, smoke=False):
                 messagebox.showinfo("Recorded", "Suspected exposure recorded locally.", parent=child)
         button(child, "Review and record candidate", record, private=False)
 
+    def manual_exposure():
+        child = window("Record manually reviewed exposure")
+        form = ttk.Frame(child, padding=20)
+        form.pack(fill="both", expand=True)
+        ttk.Label(form, text="Record only evidence you personally reviewed about your own data. No URL is fetched; only its host is retained.", wraplength=650).pack(anchor="w", pady=(0,12))
+        ttk.Label(form, text="Exact broker ID (see Operations Center)").pack(anchor="w")
+        broker = ttk.Entry(form)
+        broker.pack(fill="x", pady=(0,8))
+        ttk.Label(form, text="Exposure state").pack(anchor="w")
+        state = ttk.Combobox(form, state="readonly", values=defense.STATES)
+        state.pack(fill="x", pady=(0,8))
+        ttk.Label(form, text="Evidence type").pack(anchor="w")
+        kind = ttk.Combobox(form, state="readonly", values=defense.EVIDENCE_TYPES)
+        kind.pack(fill="x", pady=(0,8))
+        ttk.Label(form, text="HTTPS evidence URL (hidden input)").pack(anchor="w")
+        url = ttk.Entry(form, show="*")
+        url.pack(fill="x", pady=(0,8))
+        def record():
+            if not messagebox.askyesno("Confirm own-data review", "Record this state from evidence you personally reviewed? A verified removal or reappearance requires a manual recheck.", parent=child):
+                return
+            try:
+                session.record_manual(broker.get().strip(), state.get(), kind.get(), url.get().strip())
+            finally:
+                url.delete(0, "end")
+            children.discard(child)
+            child.destroy()
+            refresh()
+            messagebox.showinfo("Recorded", "Exposure history updated locally.", parent=root)
+        button(form, "Record reviewed evidence", record, private=False)
+
     def complaint():
         ref = simpledialog.askstring("Complaint preparation", "Exact request reference (see regulatory review queue)", parent=root)
         if not ref:
@@ -380,6 +413,7 @@ def launch(home, smoke=False):
     button(right, "Run CPEMS now", run_monitor)
     button(right, "View pending alerts", lambda: show("CPEMS alerts", session.alerts()))
     button(right, "Offline evidence scan", scan)
+    button(right, "Record manual exposure / recheck", manual_exposure)
     button(right, "Prepare regulatory complaint", complaint)
     button(right, "Explicit plaintext vault export", export)
     schedule = ttk.LabelFrame(panel, text="Optional monitoring while open and unlocked", padding=12)

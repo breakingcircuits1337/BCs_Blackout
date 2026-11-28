@@ -22,6 +22,7 @@ class DesktopSession:
         self.unlocked = False
         self.server = None
         self.thread = None
+        self.scan_profile = None
 
     def vaulted(self):
         return security.is_vault(self.home)
@@ -43,6 +44,7 @@ class DesktopSession:
     def lock(self):
         self.stop_dashboard()
         self.unlocked = False
+        self.scan_profile = None
         security.clear()
 
     def setup(self, name, email, city, region, country, place, email2=""):
@@ -55,6 +57,7 @@ class DesktopSession:
             for key, broker in legacy.usable(bundled).items():
                 state["brokers"].setdefault(key, broker)
             security.write_state(self.home, state)
+        self.scan_profile = None
         return len(state["brokers"])
 
     def enable_vault(self, phrase):
@@ -162,13 +165,17 @@ class DesktopSession:
     def scan(self, path):
         state = self.state()
         data = defense.model(self.home, allow_prompt=False)
-        return discovery.analyze(discovery.read_batch(path), state.get("profile"), data["brokers"],
-                                 defense.evidence_url, defense.domain)
+        results = discovery.analyze(discovery.read_batch(path), state.get("profile"), data["brokers"],
+                                    defense.evidence_url, defense.domain)
+        self.scan_profile = state.get("profile")
+        return results
 
     def record_candidate(self, results, item, broker=None):
         self.require()
         selected, host, source = discovery.review_candidate(results, item, broker)
         with security.writer_lock(self.home):
+            if self.scan_profile is None or self.scan_profile != self.state().get("profile"):
+                raise ValueError("Identity changed or scan is no longer active; scan again")
             data = defense.model(self.home, allow_prompt=False)
             if selected not in discovery.host_index(data["brokers"]).get(host, set()):
                 raise ValueError("Registry association changed; scan again")
@@ -176,6 +183,12 @@ class DesktopSession:
                 raise ValueError("Broker is skipped or has an existing exposure case")
             registry, _, _ = defense.snapshot(self.home, allow_prompt=False)
             defense.record_exposure(self.home, registry, selected, "suspected", source, "https://" + host)
+
+    def record_manual(self, broker, status, evidence_type, url):
+        self.require()
+        with security.writer_lock(self.home):
+            registry, _, _ = defense.snapshot(self.home, allow_prompt=False)
+            defense.record_exposure(self.home, registry, broker, status, evidence_type, url, confirmed=True)
 
     def complaint(self, ref):
         state = self.state()
