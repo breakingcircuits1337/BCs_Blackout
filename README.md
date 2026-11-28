@@ -279,4 +279,4 @@ MIT. Take it, change it, share it. The broker list is a public record published 
 
 ## Personal Privacy Defense (experimental)
 
-Run `python privacy_defense.py dashboard` for a local, read-only dashboard, broker intelligence, relationship graph and manually verified exposure tracking. See [the privacy defense guide](docs/privacy-defense.md). No automated discovery or sending is performed by this companion.
+Run `python privacy_defense.py dashboard` for a local, read-only dashboard, broker intelligence, interactive relationship graph and manually verified exposure tracking. See [the privacy defense guide](docs/privacy-defense.md). No automated discovery or sending is performed by this companion.

@@ -74,6 +74,26 @@ class PrivacyDefenseTests(unittest.TestCase):
         self.assertEqual(path.read_bytes(), before)
         self.assertFalse((self.home / "privacy_exposure.sqlite3").exists())
 
+    def test_interactive_graph_payload_is_escaped_and_nonce_bound(self):
+        from html.parser import HTMLParser
+        class Parser(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.scripts = []
+            def handle_starttag(self, tag, attrs):
+                if tag == "script":
+                    self.scripts.append(dict(attrs))
+        registry = dict(self.registry)
+        registry["a"] = dict(registry["a"], name="</div><script>bad</script>")
+        self.bundled.write_text(json.dumps({"brokers": registry}), encoding="utf-8")
+        page = p.render(p.model(self.home, self.bundled), nonce="fixture-nonce")
+        parser = Parser()
+        parser.feed(page)
+        self.assertEqual(parser.scripts, [{"nonce": "fixture-nonce"}])
+        self.assertIn("&lt;/div&gt;&lt;script&gt;bad", page)
+        self.assertIn('id="graph-svg"', page)
+        self.assertIn('id="graph-payload"', page)
+
     def test_no_network_needed(self):
         with patch("socket.create_connection", side_effect=AssertionError("network forbidden")):
             p.render(p.model(self.home, self.bundled))

@@ -1,0 +1,18 @@
+<div class="graph-explorer">
+<p>Search for a broker or domain, then click a node to explore its neighbors.
+Dashed links show observed domain associations; purple links show reviewed relationship entries, not independently verified ownership. Edge direction and provenance are in the evidence table.</p>
+<div class="graph-controls">
+<label>Search <input id="graph-query" type="search" placeholder="Broker name or domain" autocomplete="off"></label>
+<label>Node type <select id="graph-node-kind"><option value="all">All</option><option value="broker">Broker</option><option value="domain">Domain</option></select></label>
+<label>Relationships <select id="graph-relation"><option value="all">All</option><option value="website_domain">Website</option><option value="privacy_domain">Privacy page</option><option value="email_domain">Email</option><option value="reviewed">All reviewed</option><option value="parent_of">Parent of</option><option value="affiliate_of">Affiliate of</option><option value="data_provider_to">Data provider to</option></select></label>
+<label>Confidence <select id="graph-confidence"><option value="all">All</option><option value="observed">Observed</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
+<label>Depth <select id="graph-hops"><option value="1">1 hop</option><option value="2">2 hops</option></select></label>
+<label>Zoom <input id="graph-zoom" type="range" min="50" max="160" value="100" step="10"></label>
+<button id="graph-back" type="button" disabled>Back</button><button id="graph-reset" type="button">Reset</button>
+</div><div class="graph-layout"><aside><h3>Search results</h3><p id="graph-match-count" aria-live="polite"></p><ul id="graph-results" class="graph-list"></ul></aside>
+<section class="graph-main"><h3 id="graph-breadcrumb"></h3><p id="graph-summary" aria-live="polite"></p>
+<p>Scroll the graph canvas to pan. Gold = selected; teal = broker; blue = domain.</p>
+<div class="graph-canvas" tabindex="0" aria-label="Scrollable relationship graph"><svg id="graph-svg" xmlns="http://www.w3.org/2000/svg" width="900" height="420" role="group" aria-label="Relationship nodes"></svg></div>
+<h3>Explore visible neighbors</h3><ul id="graph-neighbors" class="graph-list"></ul></section></div>
+<h3>Relationship evidence</h3><div class="scroll"><table><thead><tr><th>From</th><th>Relationship</th><th>To</th><th>Confidence</th><th>Source</th></tr></thead><tbody id="graph-details"></tbody></table></div>
+<noscript><p>JavaScript is disabled. Use the static relationship tables below.</p></noscript></div>

@@ -225,8 +225,13 @@ def model(home=None, bundled=None, review_file=None):
             "requests": request_rows, "request_counts": dict(counts),
             "exposure_counts": dict(collections.Counter(row["exposure"] for row in rows))}
 
-def render(data):
-    """Render escaped, read-only HTML without scripts, external assets or profile data."""
+def render(data, nonce=None):
+    """Render escaped, read-only HTML with a nonce-protected local graph script."""
+    nonce = nonce or secrets.token_urlsafe(24)
+    graph_ui = (ROOT / "privacy_graph.html").read_text(encoding="utf-8")
+    graph_script = (ROOT / "privacy_graph.js").read_text(encoding="utf-8")
+    graph_css = (ROOT / "privacy_graph.css").read_text(encoding="utf-8")
+    graph_payload = html.escape(json.dumps(data["graph"], ensure_ascii=True), quote=True)
     esc = lambda x: html.escape(str(x), quote=True)
     rows = data["brokers"]
     names = {row["id"]: row["name"] for row in rows}
@@ -257,7 +262,7 @@ def render(data):
             ".card strong{display:block;font-size:2rem;color:#82e3cf}.scroll{overflow:auto;max-height:520px}"
             "table{border-collapse:collapse;width:100%;background:#18252e}th,td{text-align:left;padding:12px;"
             "border-bottom:1px solid #334954;overflow-wrap:anywhere}th{position:sticky;top:0;background:#253743}"
-            "</style><main><h1>Personal Privacy Defense</h1><p>Local dashboard · no external requests · read-only</p>"
+             + graph_css + "</style><main><h1>Personal Privacy Defense</h1><p>Local dashboard · no external requests · read-only</p>"
             "<nav><a href='#directory'>Broker intelligence</a><a href='#exposure'>Exposure</a>"
             "<a href='#requests'>Requests</a><a href='#graph'>Relationships</a></nav><div class='cards'>" +
             "".join("<div class='card'><strong>" + esc(v) + "</strong>" + esc(k) + "</div>" for k, v in cards) +
@@ -273,6 +278,8 @@ def render(data):
                   [(v["id"], v["name"], v["category"], v["priority"], v["confidence"], v["basis"], v["source"],
                     v["channel"], v["exposure"], v["skipped"]) for v in rows]) +
             "<h2 id='graph'>Relationship graph</h2><p>Shared domains are observed associations, not ownership. Reviewed links require sources.</p>" +
+            graph_ui + "<div id=\"graph-payload\" hidden>" + graph_payload + "</div>" +
+            "<script nonce=\"" + esc(nonce) + "\">" + graph_script + "</script>" +
             table(("Shared domain", "Associated brokers"), [(c["domain"], ", ".join(names.get(k,k) for k in c["brokers"]))
                   for c in graph["shared_domains"]]) +
             table(("From", "Relationship", "To", "Confidence", "Source"),
@@ -292,7 +299,8 @@ def dashboard(home, port, review_file=None):
                 self.send_error(404)
                 return
             try:
-                body = render(model(home, review_file=review_file)).encode("utf-8")
+                nonce = secrets.token_urlsafe(24)
+                body = render(model(home, review_file=review_file), nonce=nonce).encode("utf-8")
             except (OSError, ValueError, sqlite3.Error):
                 self.send_error(500, "Local data could not be read")
                 return
@@ -303,7 +311,7 @@ def dashboard(home, port, review_file=None):
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
-            self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+            self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'nonce-" + nonce + "'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'")
             self.end_headers()
             self.wfile.write(body)
     with HTTPServer(("127.0.0.1", port), Handler) as server:
