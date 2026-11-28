@@ -95,6 +95,9 @@ class PrivacyDefenseTests(unittest.TestCase):
         self.assertIn('id="graph-payload"', page)
         self.assertIn('id="ops-payload"', page)
         self.assertIn("id='regulatory'", page)
+        self.assertIn("BC&#39;S BLACKOUT", page)
+        self.assertIn("BREAKING CIRCUITS", page)
+        self.assertIn("mechanical griffin shield", page)
         self.assertIn('id="ops-results"', page)
         self.assertNotIn("</div><script>bad</script>", page)
 

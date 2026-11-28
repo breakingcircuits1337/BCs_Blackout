@@ -1,4 +1,4 @@
-# Threat model
+# BC's Blackout threat model
 
 ## Assets and trust boundary
 

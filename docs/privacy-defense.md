@@ -1,4 +1,4 @@
-# Personal Privacy Defense (experimental)
+# BC's Blackout (experimental)
 
 The original CLI remains unchanged. This companion uses only the Python standard library and reads the existing registry and request state without modifying them. It requires the full repository (including brokers.json).
 
@@ -259,7 +259,7 @@ To build on your own platform:
     python -m pip install -r requirements-desktop.txt
     python desktop_build.py
 
-Build output is in release/. Unpack the portable archive into a private application folder and run PrivacyDefense (Windows: PrivacyDefense.exe; macOS: PrivacyDefense.app). On Windows the setup executable installs for the current user and offers a shortcut. Uninstall does not remove personal data. Linux/macOS use portable archives rather than native package installers. The package bundles Python, Tkinter, crypto support and all local dashboard/registry resources; no cross-compilation is implied. A source checkout can use desktop_app.py --data-dir with a separate private directory; the packaged executable accepts the same option. Do not put personal state inside the application bundle or a public repository.
+Build output is in release/. Unpack the portable archive into a private application folder and run Blackout (Windows: Blackout.exe; macOS: Blackout.app). On Windows the setup executable installs for the current user and offers a shortcut. Uninstall does not remove personal data. Linux/macOS use portable archives rather than native package installers. The package bundles Python, Tkinter, crypto support and all local dashboard/registry resources; no cross-compilation is implied. A source checkout can use desktop_app.py --data-dir with a separate private directory; the packaged executable accepts the same option. Do not put personal state inside the application bundle or a public repository.
 
 The desktop workflow runs headless core tests, a Linux virtual-display GUI smoke test, and a native packaged resource/crypto smoke test. Trigger it manually or with a desktop-v* tag after reviewing CI. Publishing a release and signing/notarizing binaries are separate maintainer actions.
 
@@ -279,3 +279,7 @@ Type MIGRATE to approve. Desktop users receive a migration prompt after unlockin
 Full recovery snapshots include encrypted identity/request state, existing encrypted metadata and encrypted outbox files, not external evidence or plaintext exports. They have a 40 MiB inner payload limit and are authenticated under the original vault key. Keep a separate protected copy and the original passphrase. Restore verifies all members before writing, refuses existing destinations and requires explicit approval. The destination parent must exist. Point FDB_HOME or desktop --data-dir to the new directory after verifying recovery; existing absolute draft paths may refer to the old installation. A crash during restore can leave a partial new directory; never reuse it until reviewed. The older state-only backup command remains available. Recovery is not rollback protection.
 
 The security workflow scans Python dependencies with pip-audit, runs Bandit static analysis (full report and high-severity/high-confidence gate), and produces a CycloneDX dependency SBOM. Desktop build artifacts include SHA-256 checksums and an installed Python dependency SBOM; this is not a complete native binary inventory. Checksums are unsigned. Findings require review; no independent security audit or signed release is claimed. OS keychain integration and unattended vault unlocking remain deferred rather than weakening the passphrase boundary.
+
+## Product identity and compatibility
+
+BC's Blackout is the Breaking Circuits product name. Legacy CLI commands, FDB_HOME, the default data directory and vault formats are unchanged. The Windows installer retains its previous AppId and installation directory for upgrade compatibility. The packaged executable is now Blackout. See [quick start](BLACKOUT_QUICKSTART.md) and [release process](RELEASE_PROCESS.md).

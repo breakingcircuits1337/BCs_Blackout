@@ -8,9 +8,10 @@ import sys
 import tarfile
 
 from desktop_core import ASSETS
+import blackout_brand as brand
 
 ROOT = Path(__file__).resolve().parent
-NAME = "PrivacyDefense"
+NAME = brand.EXECUTABLE
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -20,6 +21,12 @@ def main():
     if not args.smoke_only:
         cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onedir",
                "--windowed", "--name", NAME]
+        system = platform.system()
+        if system in ("Windows", "Darwin"):
+            icon = "blackout.ico" if system == "Windows" else "blackout.icns"
+            cmd.extend(["--icon", str(ROOT / "packaging" / icon)])
+        if system == "Darwin":
+            cmd.extend(["--osx-bundle-identifier", "com.breakingcircuits.blackout"])
         for asset in ASSETS:
             cmd.extend(["--add-data", str(ROOT / asset) + ":."])
         cmd.extend(["--hidden-import", "cryptography.hazmat.primitives.ciphers.aead",
@@ -38,7 +45,7 @@ def main():
         return
     release = ROOT / "release"
     release.mkdir(exist_ok=True)
-    base = release / ("privacy-defense-" + system.lower() + "-" + platform.machine().lower())
+    base = release / ("blackout-" + brand.VERSION + "-" + system.lower() + "-" + platform.machine().lower())
     if system == "Windows":
         shutil.make_archive(str(base), "zip", root_dir=bundle.parent, base_dir=bundle.name)
     else:

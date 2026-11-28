@@ -1,0 +1,67 @@
+name: Blackout draft release
+
+# A maintainer creates a version tag after merging. No release is published by a PR.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blackout-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Validate exact version and main ancestry
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          test "$REF_TYPE" = tag
+          test "$TAG" = "$(python -c 'import blackout_brand; print("v" + blackout_brand.VERSION)')"
+          git merge-base --is-ancestor HEAD origin/main
+  tests:
+    needs: validate
+    uses: ./.github/workflows/tests.yml
+  security:
+    needs: validate
+    uses: ./.github/workflows/security.yml
+  packages:
+    needs: validate
+    uses: ./.github/workflows/desktop.yml
+  draft:
+    needs: [tests, security, packages]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: blackout-*
+          path: staging
+      - name: Verify platform checksums and assemble release assets
+        run: python packaging/assemble_release.py staging release
+      - name: Create draft release (never publish automatically)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          gh release create "$TAG" release/* --draft --verify-tag --title "BC's Blackout $TAG" --notes-file docs/RELEASE_NOTES.md
