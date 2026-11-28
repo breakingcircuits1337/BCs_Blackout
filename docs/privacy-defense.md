@@ -90,3 +90,35 @@ Search also matches registry IDs and published website/privacy domains. Explicit
 Published privacy channels include scope and review date; listing suppression is not deletion. The source-backed catalog is advisory and does not alter legacy email recipients or submit forms. Some pages require identity verification; no automatic identity upload is provided. A review due marker appears after 180 days. This is a freshness reminder, not automated link validation or legal advice.
 
 The relationship catalog includes only source-supported affiliations; it does not assert that one affiliate transfers data to another. Locally supplied legacy review files still override classifications, with the origin explicitly shown as local. Bundled catalog validation checks schema, URLs, dates and graph endpoints; it cannot verify external claims. Review all links manually before use.
+
+
+## Privacy-preserving exposure discovery
+
+Run an investigation plan without transmitting any identity:
+
+    python privacy_defense.py discover plan
+    python privacy_defense.py discover plan --limit 50
+
+The plan lists people-search leads using directory classification and priority, not evidence that a broker holds your data. It omits platforms, skipped aliases, and brokers with an existing exposure case other than a dismissed candidate. It groups explicit registry aliases and never generates or submits a personal search query. Search for your own data manually on services you trust; search providers and websites may log any query you choose to send. Do not send IDs, addresses or other unnecessary identifiers.
+
+For analysis, create a private UTF-8 JSON file outside the repository with up to 50 results you obtained lawfully about yourself. Each result has exactly three fields: url, text, source. For example, a synthetic fixture:
+
+    [
+      {
+        "url": "https://example.org/listing",
+        "text": "Example Person, Sample City",
+        "source": "public_listing"
+      }
+    ]
+
+Allowed sources: public_listing, search_result, authorized_notification. Maximum 256 KiB per file and 4,000 characters per snippet. Copy only the relevant text; do not include third-party records, full exports or identity documents. The source file remains yours; the program does not remove or encrypt it. Use a private directory, not the repository or a synced location.
+
+    python privacy_defense.py discover scan --own-data --file private-results.json
+
+Omit --file in a private terminal to paste a single-line JSON array using the hidden prompt. The original local profile (name, email, optional second email, city) is read in memory for comparison. No network calls, AI models, scraping, external APIs or browser automation are used. No raw snippets, full evidence URLs or identity values are output or saved by the scanner. The result includes input item number, known registry host, candidate broker IDs, signal labels and candidate confidence. Exact email is a strong candidate; full name plus city is possible; name alone is weak. None establishes identity or exposure. City alone is insufficient. Known website hosts must match exactly after the directory's host normalization. Unmapped hosts are not displayed; shared hosts require manual disambiguation. A negative scan is not proof of privacy.
+
+To record one candidate after checking the original evidence:
+
+    python privacy_defense.py discover review --own-data --file private-results.json --item 1
+
+Specify --broker with a candidate broker ID if the host is shared. Type RECORD at the interactive prompt to approve. The tool records only a suspected exposure, broker ID, source type, public hostname and timestamp using the existing exposure tracker. No request is drafted or sent. Existing exposure cases and skipped brokers are not overwritten. This does not change or reconcile the legacy mail-request state. Confirm exposure separately using the original record command after verifying the listing. The dashboard displays investigation leads and approved suspected exposures. Discovery state is not a new identity vault; the existing local profile and database are still unencrypted.

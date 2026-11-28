@@ -12,6 +12,7 @@ import sqlite3
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import urlsplit
 import broker_intelligence as bi
+import exposure_discovery as discovery
 
 ROOT = Path(__file__).resolve().parent
 STATES = ("suspected", "confirmed", "removal_requested", "reported_removed",
@@ -253,6 +254,7 @@ def model(home=None, bundled=None, review_file=None):
         row["skipped"] = row["id"] in skipped
     return {"brokers": rows, "graph": graph, "exposures": observed,
             "requests": request_rows, "request_counts": dict(counts),
+            "discovery_plan": discovery.investigation_plan(rows, observed),
             "exposure_counts": dict(collections.Counter(row["exposure"] for row in rows)),
             "intelligence_counts": {"directory_entries": len(rows),
                                     "canonical_entries": len({row["canonical_id"] for row in rows}),
@@ -300,12 +302,17 @@ def render(data, nonce=None):
             "border-bottom:1px solid #334954;overflow-wrap:anywhere}th{position:sticky;top:0;background:#253743}"
              + graph_css + "</style><main><h1>Personal Privacy Defense</h1><p>Local dashboard · no external requests · read-only</p>"
             "<nav><a href='#directory'>Broker intelligence</a><a href='#exposure'>Exposure</a>"
-            "<a href='#requests'>Requests</a><a href='#graph'>Relationships</a></nav><div class='cards'>" +
+            "<a href='#discovery'>Discovery</a><a href='#requests'>Requests</a><a href='#graph'>Relationships</a></nav><div class='cards'>" +
             "".join("<div class='card'><strong>" + esc(v) + "</strong>" + esc(k) + "</div>" for k, v in cards) +
             "</div><h2 id='exposure'>Exposure records</h2><p>Manual evidence only. A missing listing is not proof of complete deletion.</p>" +
             table(("Broker", "State", "Evidence type", "Evidence host", "Recorded"),
                   [(names.get(k, k), v["status"], v["evidence_type"], v["evidence_host"], v["recorded_at"])
                    for k, v in data["exposures"].items()]) +
+            "<h2 id='discovery'>Privacy-preserving discovery</h2><p>Local investigation leads only. No personal searches have been sent. These are people-search candidates without an existing exposure case (except dismissed candidates); review your own records manually. The CLI can analyze copied evidence offline.</p>" +
+            table(("Broker ID", "Broker", "Priority", "Classification confidence", "Published website hosts"),
+                  [(v["broker_id"], v["name"], v["priority"], v["classification_confidence"], ", ".join(v["website_hosts"]))
+                   for v in data["discovery_plan"]]) +
+            "<p>Run <code>python privacy_defense.py discover plan</code> or <code>python privacy_defense.py discover scan --help</code> in a private terminal.</p>" +
             "<h2 id='requests'>Request history</h2><p>Legacy request states are not independent verification.</p>" +
             table(("Reference", "Broker", "State", "Due (UTC)"),
                   [(v["ref"], names.get(v["broker"], v["broker"]), v["status"], date(v["due_at"]) for v in data["requests"]]) +
@@ -378,6 +385,17 @@ def main(argv=None):
     subs.add_parser("intelligence-status")
     subs.add_parser("graph")
     subs.add_parser("exposures")
+    discover = subs.add_parser("discover", help="Offline investigation plan and own-data evidence matching")
+    actions = discover.add_subparsers(dest="discovery_action", required=True)
+    plan = actions.add_parser("plan", help="Prioritized broker leads without personal identifiers")
+    plan.add_argument("--limit", type=int, choices=range(1, 101), metavar="1-100", default=20)
+    for action in ("scan", "review"):
+        command = actions.add_parser(action, help="Analyze local evidence" if action == "scan" else "Review and optionally record one suspected exposure")
+        command.add_argument("--file", type=Path, help="Private local JSON batch; omit for hidden single-line paste")
+        command.add_argument("--own-data", action="store_true", required=True, help="Evidence concerns my own data; I am authorized to process it")
+        if action == "review":
+            command.add_argument("--item", type=int, required=True)
+            command.add_argument("--broker", help="Required for a shared host")
     add = subs.add_parser("record")
     add.add_argument("broker")
     add.add_argument("status", choices=STATES)
@@ -398,7 +416,44 @@ def main(argv=None):
             print("Local exposure event recorded.")
             return 0
         data = model(home, review_file=args.review_file)
-        if args.command == "intelligence":
+        if args.command == "discover":
+            if args.discovery_action == "plan":
+                value = discovery.investigation_plan(data["brokers"], data["exposures"], args.limit)
+            else:
+                profile = read_json(home / "state.json", {}).get("profile")
+                discovery.validate_profile(profile)
+                if args.file:
+                    items = discovery.read_batch(args.file)
+                else:
+                    import getpass
+                    import sys
+                    if not sys.stdin.isatty():
+                        raise ValueError("Use a private terminal or an explicit local evidence file")
+                    items = discovery.evidence_batch(getpass.getpass("Paste one-line JSON evidence (hidden): "))
+                value = discovery.analyze(items, profile, data["brokers"], evidence_url, domain)
+                if args.discovery_action == "review":
+                    import sys
+                    broker, host, source = discovery.review_candidate(value, args.item, args.broker)
+                    if not discovery.can_record(data["brokers"], data["exposures"], broker):
+                        raise ValueError("Broker skipped or already has an exposure case; use the existing tracker")
+                    if not sys.stdin.isatty():
+                        raise ValueError("Recording requires an interactive terminal")
+                    print(json.dumps(value[args.item - 1], indent=2, ensure_ascii=True))
+                    print("Selected broker:", broker)
+                    print("This is a possible match, not verified exposure. Review the original evidence privately.")
+                    if input("Record this as suspected? Type RECORD to approve: ") != "RECORD":
+                        print("Nothing recorded.")
+                        return 0
+                    registry, _, _ = snapshot(home)
+                    # Recheck current skip/case state after approval; the state machine also
+                    # rejects concurrent invalid transitions for the selected broker.
+                    latest = model(home, review_file=args.review_file)
+                    if not discovery.can_record(latest["brokers"], latest["exposures"], broker):
+                        raise ValueError("Broker state changed; nothing recorded")
+                    record_exposure(home, registry, broker, "suspected", source, "https://" + host)
+                    print("Suspected exposure recorded locally; no messages sent.")
+                    return 0
+        elif args.command == "intelligence":
             value = [row for row in data["brokers"] if args.search.casefold() in " ".join(
                      [row["name"], row["id"]] + row["website_domains"] + row["privacy_domains"]).casefold()
                      and (not args.priority or args.priority == row["priority"])

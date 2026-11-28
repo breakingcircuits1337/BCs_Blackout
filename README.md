@@ -282,3 +282,5 @@ MIT. Take it, change it, share it. The broker list is a public record published 
 Run `python privacy_defense.py dashboard` for a local, read-only dashboard, broker intelligence, interactive relationship graph and manually verified exposure tracking. See [the privacy defense guide](docs/privacy-defense.md). No automated discovery or sending is performed by this companion.
 
 Source-backed broker intelligence is available via `python privacy_defense.py intelligence --reviewed-only --canonical-only` and `python privacy_defense.py intelligence-status`. See the [intelligence guide](docs/privacy-defense.md#source-backed-broker-intelligence) for coverage and limitations.
+
+Privacy-preserving discovery: run `python privacy_defense.py discover plan` for offline investigation leads, or `python privacy_defense.py discover scan --help` to analyze your own locally copied evidence. See [the discovery guide](docs/privacy-defense.md#privacy-preserving-exposure-discovery).
