@@ -16,6 +16,7 @@ import exposure_discovery as discovery
 import privacy_operations as operations
 import cpems
 import privacy_store as security
+import regulatory_evidence as regulatory
 
 ROOT = Path(__file__).resolve().parent
 STATES = ("suspected", "confirmed", "removal_requested", "reported_removed",
@@ -260,6 +261,7 @@ def model(home=None, bundled=None, review_file=None, allow_prompt=True):
             "requests": request_rows, "request_counts": dict(counts),
             "discovery_plan": discovery.investigation_plan(rows, observed),
             "monitoring": cpems.status(home), "exposure_history": cpems.history(home, limit=50),
+            "regulatory_queue": regulatory.queue(requests),
             "exposure_counts": dict(collections.Counter(row["exposure"] for row in rows)),
             "intelligence_counts": {"directory_entries": len(rows),
                                     "canonical_entries": len({row["canonical_id"] for row in rows}),
@@ -309,6 +311,13 @@ def render(data, nonce=None):
                      table(("Broker", "State", "Evidence type", "Evidence host", "Recorded"),
                            [(names.get(e["broker"], e["broker"]), e["status"], e["evidence_type"], e["evidence_host"], e["recorded_at"])
                             for e in data.get("exposure_history", [])]))
+    escalation = data.get("regulatory_queue", [])
+    regulatory_panel = ("<h2 id='regulatory'>Regulatory evidence and complaint review</h2>" +
+                        "<p>" + esc(len(escalation)) + " tracker cases flagged for review. These are not findings of legal noncompliance. No complaints are filed automatically.</p>" +
+                        table(("Reference", "Broker", "Tracker state", "Review reason", "Potential authority"),
+                              [(v["ref"], names.get(v["broker"], v["broker"]), v["state"], v["reason"], v["authority"])
+                               for v in escalation[:100]]) +
+                        "<p>Showing up to 100 cases. Use <code>python privacy_defense.py complaint list</code> and <code>complaint preview REF</code> in a private terminal. Review evidence and official filing requirements before exporting.</p>")
     cards = [("Directory entries", len(rows)), ("Source-backed entities", data["intelligence_counts"]["source_backed_entities"]), ("Request records", len(data["requests"])),
              ("Confirmed exposure", observed.get("confirmed", 0)),
              ("Reported removed", observed.get("reported_removed", 0)),
@@ -325,9 +334,9 @@ def render(data, nonce=None):
             "table{border-collapse:collapse;width:100%;background:#18252e}th,td{text-align:left;padding:12px;"
             "border-bottom:1px solid #334954;overflow-wrap:anywhere}th{position:sticky;top:0;background:#253743}"
              + graph_css + ops_css + "</style><main><h1>Personal Privacy Defense</h1><p>Local dashboard · no external requests · read-only</p>"
-            "<nav><a href='#operations'>Operations center</a><a href='#monitoring'>CPEMS</a><a href='#directory'>Broker intelligence</a><a href='#exposure'>Exposure</a>"
+            "<nav><a href='#operations'>Operations center</a><a href='#monitoring'>CPEMS</a><a href='#regulatory'>Regulatory review</a><a href='#directory'>Broker intelligence</a><a href='#exposure'>Exposure</a>"
             "<a href='#discovery'>Discovery</a><a href='#requests'>Requests</a><a href='#graph'>Relationships</a></nav>" +
-            ops_ui + "<div id=\"ops-payload\" hidden>" + ops_payload + "</div>" + monitor_panel + "<h2>Original overview and reference tables</h2><div class='cards'>" +
+            ops_ui + "<div id=\"ops-payload\" hidden>" + ops_payload + "</div>" + monitor_panel + regulatory_panel + "<h2>Original overview and reference tables</h2><div class='cards'>" +
             "".join("<div class='card'><strong>" + esc(v) + "</strong>" + esc(k) + "</div>" for k, v in cards) +
             "</div><h2 id='exposure'>Exposure records</h2><p>Manual evidence only. A missing listing is not proof of complete deletion.</p>" +
             table(("Broker", "State", "Evidence type", "Evidence host", "Recorded"),
@@ -420,6 +429,15 @@ def _main(argv=None):
     subs.add_parser("intelligence-status")
     subs.add_parser("graph")
     subs.add_parser("exposures")
+    complaint = subs.add_parser("complaint", help="Local regulatory evidence and complaint preparation")
+    complaint_actions = complaint.add_subparsers(dest="complaint_action", required=True)
+    complaint_actions.add_parser("list", help="List tracker cases flagged for review")
+    complaint_actions.add_parser("preview", help="Review one minimized case timeline").add_argument("ref")
+    export = complaint_actions.add_parser("export", help="Prepare a local evidence ZIP; never file a complaint")
+    export.add_argument("ref")
+    export.add_argument("--attach", action="append", default=[], metavar="KIND=PATH")
+    export.add_argument("--include-request-text", action="store_true", help="Include current tracker request text, not proof of sending")
+    complaint_actions.add_parser("verify", help="Check a plaintext ZIP manifest without extracting").add_argument("file", type=Path)
     vault = subs.add_parser("vault", help="Optional encrypted identity and request state")
     vault_actions = vault.add_subparsers(dest="vault_action", required=True)
     vault_actions.add_parser("enable")
@@ -456,6 +474,42 @@ def _main(argv=None):
     args = parser.parse_args(argv)
     home = data_home()
     try:
+        if args.command == "complaint":
+            if args.complaint_action == "verify":
+                if args.file.stat().st_size > regulatory.MAX_TOTAL + 65536:
+                    raise ValueError("Package exceeds size limit")
+                value = regulatory.verify(security.read_bytes(args.file))
+            elif args.complaint_action == "list":
+                value = regulatory.queue(security.read_state(home).get("requests", {}))
+            else:
+                state = security.read_state(home)
+                summary = regulatory.case(state, args.ref)
+                summary = regulatory.case(state, args.ref, cpems.history(home, summary["broker_id"], limit=1000))
+                if args.complaint_action == "preview":
+                    value = summary
+                else:
+                    import sys
+                    if not sys.stdin.isatty():
+                        raise ValueError("Complaint export requires a private interactive terminal")
+                    print(json.dumps(summary, indent=2, ensure_ascii=True))
+                    print("Selected attachments:", len(args.attach), "· Include tracker request text:", args.include_request_text)
+                    print("Review originals and redact unnecessary identifiers. Do not include identity documents or credentials.")
+                    print("This creates a sensitive local package; no complaint is filed or transmitted.")
+                    if input("Type PACKAGE to approve local export: ") != "PACKAGE":
+                        print("Nothing exported.")
+                        return 0
+                    with security.writer_lock(home):
+                        # Refuse to export a stale case if the legacy tracker changed during review.
+                        latest = security.read_state(home)
+                        if latest.get("requests", {}).get(args.ref) != state["requests"][args.ref] or latest.get("brokers", {}).get(summary["broker_id"]) != state.get("brokers", {}).get(summary["broker_id"]):
+                            raise ValueError("Request or broker changed; review again")
+                        request_text = state["requests"][args.ref].get("body", "") if args.include_request_text else None
+                        raw = regulatory.package(summary, args.attach, request_text)
+                        value = regulatory.save_package(home, raw)
+                        value["package_sha256"] = regulatory.sha(raw)
+                        value["filed"] = False
+            print(json.dumps(value, indent=2, ensure_ascii=True))
+            return 0
         if args.command == "vault":
             print(json.dumps(security.vault_command(home, args), indent=2, ensure_ascii=True))
             return 0

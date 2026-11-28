@@ -207,3 +207,29 @@ For non-vault users who explicitly accept disclosure to a trusted MCP client, st
 This permits the legacy private tool set except sending; private workflows are disabled entirely in vault mode. MCP cannot approve its own access through tool arguments. Review legacy private-mode outputs before using an external client. SMTP credentials are not stored; use a local prompt or existing environment configuration with awareness of its risks. See the threat model for remaining security gaps.
 
     python -m unittest test_privacy_store -v
+
+
+## Regulatory evidence and complaint preparation
+
+The complaint workspace identifies requests that may merit review (overdue tracker timer, refusal, identity-document demand, bounce or form issue). It never decides that a law was violated or that a complaint is admissible. Closed requests are not flagged automatically; a specific request can still be previewed manually.
+
+    python privacy_defense.py complaint list
+    python privacy_defense.py complaint preview req-abcdef12
+
+Preview includes a chronological timeline of recognized tracker events, dates and up to 1,000 selected-broker exposure events (which may span multiple requests). Day-only legacy logs retain day precision. A written reminder is not a sent reminder; a tracker submission is not proof of receipt. Raw replies were not retained by the legacy reply classifier. Obtain original correspondence and receipts separately.
+
+Potential routing uses the stored request law, not a location lookup. Official routing pages were checked November 28, 2026: CPPA, NAAG state complaint directory, OPC Canada, Quebec CAI, EDPB national authority directory, ICO and Brazil ANPD. No route is assumed for policy-only or unknown jurisdictions. Review the current rules, filing time limits, jurisdiction and required forms yourself. The draft is in English; adapt to the authority's language and required format. Regulators may share submissions with the organisation. Do not send unnecessary personal details.
+
+    python privacy_defense.py complaint export req-abcdef12
+    python privacy_defense.py complaint export req-abcdef12 --attach broker_reply=reviewed-reply.txt --attach sent_request=reviewed-receipt.pdf
+    python privacy_defense.py complaint export req-abcdef12 --include-request-text
+
+The interactive command previews the selected case and requires typing PACKAGE. Default package contains case.json, complaint-draft.txt, evidence-notes.txt and manifest.json. It does not copy the identity profile, entire tracker, queued mail, full evidence URLs or raw reply contents. The optional tracker request text is explicitly labeled as a current copy, not proof of sending. Only user-selected attachment files are copied, with generic names and a declared evidence type: sent_request, broker_reply, followup_sent, listing, form or other. Supported extensions: PDF, PNG, JPG/JPEG, TXT, EML; eight files maximum, 4 MiB each, 20 MiB combined. Extensions do not establish authenticity or safety. Inspect and redact originals first; do not attach identity documents, credentials or other people's records. The source files remain unchanged; their paths may appear in your shell history.
+
+Vault users receive an encrypted ZIP envelope in the existing outbox and must explicitly export its original ZIP name with the vault export command before reading or sharing. Non-vault users receive a private plaintext ZIP in complaint-exports. Neither format is automatically uploaded or filed. The separate exposure and monitoring databases remain plaintext. Protect and remove exported files after use; review all package contents, complete the draft, and manually submit only what is required via the relevant official channel.
+
+    python privacy_defense.py complaint verify /path/to/complaint-package.zip
+
+The verifier reads a plaintext package without extracting files, rejects unexpected/duplicate members, checks attachment declarations and compares member sizes and SHA-256 hashes with the manifest. It also returns a whole-package SHA-256 digest. Keep that digest separately if you want a later comparison. An unsigned manifest is not a digital signature, trusted timestamp, independent chain of custody, or proof that the underlying claims are true. A malicious party could replace the manifest and all files. The tool does not validate attachments or sign/file complaints.
+
+    python -m unittest test_regulatory_evidence -v
