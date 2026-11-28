@@ -10,6 +10,7 @@ import secrets
 import stat
 import sys
 import tempfile
+import warnings
 
 FORMAT = "fdb-vault-v1"
 N, R, P = 2**17, 8, 1
@@ -165,7 +166,12 @@ def derive(passphrase, salt):
 def prompt(text):
     if not sys.stdin.isatty():
         raise SecurityError("Vault is locked; unlock in a private interactive terminal")
-    return getpass.getpass(text)
+    with warnings.catch_warnings():
+        warnings.simplefilter('error', getpass.GetPassWarning)
+        try:
+            return getpass.getpass(text)
+        except getpass.GetPassWarning:
+            raise SecurityError('Secure hidden input unavailable; use a private terminal') from None
 
 def session_id(home, salt):
     return (str(Path(home).resolve()), salt)
@@ -197,7 +203,7 @@ def pack_state(state, key, salt):
     value.update(encrypt(key, json.dumps(state, ensure_ascii=False).encode("utf-8"), state_aad(salt)))
     return json.dumps(value, separators=(",", ":")).encode("utf-8")
 
-def read_state(home, passphrase=None):
+def read_state(home, passphrase=None, allow_prompt=True):
     value = envelope(home)
     if "format" not in value:
         return value
@@ -205,6 +211,8 @@ def read_state(home, passphrase=None):
     sid = session_id(home, salt)
     key = _keys.get(sid) if passphrase is None else None
     if key is None:
+        if passphrase is None and not allow_prompt:
+            raise SecurityError('Vault is locked; restart and unlock the local dashboard')
         key = derive(passphrase if passphrase is not None else prompt("Vault passphrase: "), salt)
     state = decode(decrypt(key, value, state_aad(salt)))
     _keys[sid] = key

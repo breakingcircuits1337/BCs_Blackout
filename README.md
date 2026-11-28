@@ -16,7 +16,7 @@ I am fed up with what everyone is put through. So here is my response:
 
 **`f*ck_data_brokers.py`**
 
-One Python file. No dependencies. Free. It runs on your computer, keeps your details on your computer, and makes data brokers delete you.
+Free and local-first. The core uses Python's standard library; optional encrypted vault mode requires the cryptography package. It helps you request deletion and verify results without claiming guaranteed removal.
 
 ## Star this repository
 
@@ -78,7 +78,7 @@ Every menu item is also a command, if you prefer: `python fuck_data_brokers.py -
 
 You do not need to pay for an email service. Pick whichever is easier.
 
-**The send page (no setup at all).** After writing letters, the tool gives you a page called `send.html`. Open it in your browser. Each letter has a button that opens it in your email, already addressed and written. Press send. Next. If the button does not open your email, the page also has copy buttons for the address, the subject and the letter. When you are done, run `python fuck_data_brokers.py sent all` so the clock starts.
+**The send page (no setup at all in legacy mode).** In vault mode explicitly export the encrypted page using `python privacy_defense.py vault export send.html` before opening it. After writing letters, the tool gives you a page called `send.html`. Open it in your browser. Each letter has a button that opens it in your email, already addressed and written. Press send. Next. If the button does not open your email, the page also has copy buttons for the address, the subject and the letter. When you are done, run `python fuck_data_brokers.py sent all` so the clock starts.
 
 **Let the tool send them.** Run `python fuck_data_brokers.py send`. It sends through your own mailbox and knows the settings for Gmail, Outlook, Yahoo and iCloud. It asks for an *app password*, which you create in your email account's security settings after turning on two-step sign-in. The password is used once and never saved.
 
@@ -92,7 +92,7 @@ One command does everything that needs no decision from you:
 python fuck_data_brokers.py auto
 ```
 
-It refreshes the broker list, writes the next 20 letters, writes reminders for brokers that are late, and rebuilds your send page. Run it as often as you like; it never writes to the same broker twice. Add `--send` and it also sends, using the app password in the `FDB_SMTP_PASS` environment variable.
+It refreshes the broker list, writes the next 20 letters, writes reminders for brokers that are late, and rebuilds your send page. Run it as often as you like; it never writes to the same broker twice. Add `--send` only in an interactive terminal to preview recipients and approve a batch. Scheduled runs should omit `--send`; the application will not send unattended.
 
 Run it once a week and the whole list is covered in a few months without you thinking about it. On Linux or macOS, add a line to your crontab. On Windows, create a weekly task in Task Scheduler that runs the same command.
 
@@ -120,7 +120,7 @@ The request carries on in writing without the form. See [What happens when I ref
 
 ## Use it with your AI
 
-The tool is also an MCP server, so an AI assistant that supports MCP can do the boring part for you. Add this to your AI app's MCP settings, with the real path to the file:
+The tool is also an MCP server. By default it exposes only the bundled public broker directory; it cannot access your identity or send mail. Add this to your AI app's MCP settings, with the real path to the file:
 
 ```json
 {
@@ -133,13 +133,9 @@ The tool is also an MCP server, so an AI assistant that supports MCP can do the 
 }
 ```
 
-Then say: *"Use fuck_data_brokers to get me deleted from data brokers."*
+Then ask your AI to search the public broker directory.
 
-Your AI will ask who you are, fetch the broker list, write the letters, read the replies you give it, and write the answers. It is told to ask you before sending anything, never to invent your details, never to send an ID, and never to click a link from a broker.
-
-If your AI has a browser, it can fill in a broker's form while you watch. You still do the CAPTCHA and press submit yourself.
-
-They used AI to build a file on you. Use AI to make them delete it.
+For non-vault users only, a trusted local client may explicitly opt into the old private workflows by adding `--allow-private-workflow` to the server startup arguments. This can disclose personal information and correspondence to that client; do not enable it for untrusted or cloud clients. MCP cannot send mail or unlock the vault. Use the local CLI for private work and approve outbound batches yourself.
 
 ## What the excuses mean
 
@@ -225,7 +221,7 @@ It gets the request made properly, answered, chased and escalated. Whether a bro
 
 ## Where your data lives
 
-In one file, `state.json`, in a folder called `.fuck_data_brokers` in your home directory. Letters waiting to be sent are in `outbox` beside it. Nothing is uploaded anywhere. Delete the folder and it is gone.
+Identity and request state live in `state.json` in the application directory; drafts are in `outbox`, and exposure and monitoring records use separate SQLite databases. Optional vault mode encrypts state and new drafts. Previously created copies, manual exports and mail provider records are not removed by deleting the local directory.
 
 ## The broker list
 

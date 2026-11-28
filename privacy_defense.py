@@ -50,11 +50,11 @@ def read_json(path, default):
         return default
     return json.loads(path.read_text(encoding="utf-8"))
 
-def snapshot(home=None, bundled=None):
+def snapshot(home=None, bundled=None, allow_prompt=True):
     """Read legacy data without changing it; never return the identity profile."""
     home = Path(home) if home is not None else data_home()
     bundled = Path(bundled) if bundled is not None else ROOT / "brokers.json"
-    local = security.read_state(home)
+    local = security.read_state(home, allow_prompt=allow_prompt)
     registry = dict(read_json(bundled, {}).get("brokers", {}))
     registry.update(local.get("brokers", {}))
     return registry, local.get("requests", {}), set(local.get("skip", []))
@@ -237,9 +237,9 @@ def exposures(home):
     finally:
         db.close()
 
-def model(home=None, bundled=None, review_file=None):
+def model(home=None, bundled=None, review_file=None, allow_prompt=True):
     home = Path(home) if home is not None else data_home()
-    registry, requests, skipped = snapshot(home, bundled)
+    registry, requests, skipped = snapshot(home, bundled, allow_prompt=allow_prompt)
     review = read_json(Path(review_file), {}) if review_file else {}
     catalog = bi.validate_catalog(read_json(ROOT / "broker_intelligence.json",
                                  {"schema_version": 1, "classifications": {}, "relationships": []}), evidence_url)
@@ -377,7 +377,7 @@ def dashboard(home, port, review_file=None):
                 return
             try:
                 nonce = secrets.token_urlsafe(24)
-                body = render(model(home, review_file=review_file), nonce=nonce).encode("utf-8")
+                body = render(model(home, review_file=review_file, allow_prompt=False), nonce=nonce).encode("utf-8")
             except (OSError, ValueError, sqlite3.Error):
                 self.send_error(500, "Local data could not be read")
                 return

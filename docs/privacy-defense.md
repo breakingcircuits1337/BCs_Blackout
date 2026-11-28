@@ -196,7 +196,7 @@ Run the original CLI and companion normally. Each process unlocks in a private t
 
 The first command creates a non-overwriting encrypted state backup under vault-backups; it does not include drafts or the separate SQLite files. To recover manually, stop all app processes and place the encrypted backup in the application directory as the state file after separately preserving current data; unlock with the original passphrase. Backups can roll back state and do not prevent rollback attacks. The second command requires typing EXPORT and creates a plaintext copy under plaintext-exports. Open it only when ready to use it, and delete it after use. It may contain identity and letter text. For forms use forms.html; for drafts use the original .eml filename without the .vault suffix. No overwrite is permitted.
 
-Legacy CLI sending now requires typing SEND in an interactive terminal, including auto --send. The total SMTP batch limit is 0–100 messages, including follow-ups. The MCP default mode exposes bundled public directory data only:
+Legacy CLI sending now lists the bounded recipient batch and requires typing SEND in an interactive terminal, including auto --send. Scheduled runs must omit --send. The total SMTP batch limit is 0–100 messages, including follow-ups. The MCP default mode exposes bundled public directory data only:
 
     python fuck_data_brokers.py mcp
 

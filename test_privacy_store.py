@@ -42,6 +42,16 @@ class FileSecurityTests(unittest.TestCase):
             store.write_state(self.home, {})
         self.assertEqual(other.read_text(encoding="utf-8"), "untouched")
 
+    def test_send_batch_limits_and_rejects_invalid_recipients(self):
+        fixture = {"ref": "req-test", "label": "answer", "to": "privacy@example.org"}
+        with patch.object(fdb, "unsent", return_value=[dict(fixture) for _ in range(5)]):
+            self.assertEqual(len(fdb.send_batch({}, 2)), 2)
+            with self.assertRaises(fdb.Oops):
+                fdb.send_batch({}, 101)
+        with patch.object(fdb, "unsent", return_value=[dict(fixture, to="one@example.org,two@example.org")]):
+            with self.assertRaises(fdb.Oops):
+                fdb.send_batch({}, 1)
+
     def test_default_mcp_denies_private_and_sending(self):
         with patch.dict(os.environ, {"FDB_HOME": str(self.home)}):
             with self.assertRaises(fdb.Oops):
@@ -78,6 +88,13 @@ class VaultTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             store.backup(self.home, "test")
         self.assertEqual(p.snapshot(self.home)[1], {})
+
+    def test_locked_read_does_not_prompt(self):
+        store.enable(self.home, self.phrase)
+        store.clear()
+        with patch.object(store, "prompt", side_effect=AssertionError("unexpected prompt")):
+            with self.assertRaises(store.SecurityError):
+                store.read_state(self.home, allow_prompt=False)
 
     def test_tamper_rejected_without_overwrite(self):
         store.enable(self.home, self.phrase)
