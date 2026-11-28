@@ -184,12 +184,12 @@
         for (const e of view.edges) {
             const tr = element("tr");
             for (const value of [index.nodes.get(e.from).label, e.kind, index.nodes.get(e.to).label,
-                e.confidence, e.source || "Not supplied"]) tr.append(element("td", value));
+                e.confidence, e.source || "Not supplied", e.reviewed_on || "-", e.note || "-"]) tr.append(element("td", value));
             details.append(tr);
         }
         if (!view.edges.length) {
             const tr = element("tr"), td = element("td", "No relationships match these filters.");
-            td.colSpan = 5; tr.append(td); details.append(tr);
+            td.colSpan = 7; tr.append(td); details.append(tr);
         }
     }
     query.addEventListener("input", updateSearch);

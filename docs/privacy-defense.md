@@ -75,3 +75,18 @@ The first release intentionally avoids auto-discovery network requests, automati
 Graph logic tests (optional for local development; no runtime Node.js dependency):
 
     node --test test_privacy_graph.js
+
+
+## Source-backed broker intelligence
+
+The bundled broker_intelligence.json catalog contains a small, manually sourced seed set, not a comprehensive classification of the registry. Each entry is bound to a registry ID and normalized legal name, has an evidence URL, source type, review date and explanatory note. Official company notices and regulator releases are used; historical enforcement actions do not establish current violations. Priority is a product triage judgment, not a legal finding or proof a person is exposed.
+
+    python privacy_defense.py intelligence --reviewed-only --canonical-only
+    python privacy_defense.py intelligence --category location
+    python privacy_defense.py intelligence-status
+
+Search also matches registry IDs and published website/privacy domains. Explicit same_as references with matching normalized legal names inherit the canonical classification; ambiguous aliases are left separate. Counts distinguish entries from canonical entities; neither is a verified count of unique corporate owners. Multiple published domain fields are split into distinct observed edges.
+
+Published privacy channels include scope and review date; listing suppression is not deletion. The source-backed catalog is advisory and does not alter legacy email recipients or submit forms. Some pages require identity verification; no automatic identity upload is provided. A review due marker appears after 180 days. This is a freshness reminder, not automated link validation or legal advice.
+
+The relationship catalog includes only source-supported affiliations; it does not assert that one affiliate transfers data to another. Locally supplied legacy review files still override classifications, with the origin explicitly shown as local. Bundled catalog validation checks schema, URLs, dates and graph endpoints; it cannot verify external claims. Review all links manually before use.
