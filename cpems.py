@@ -79,7 +79,8 @@ def conditions(data, now):
         state = exposure.get("status")
         recorded = parse_time(exposure.get("recorded_at"))
         if state == "reappeared":
-            out.append(condition("reappearance", key, key, "critical",
+            occurrence = key + ":" + str(exposure.get("recorded_at", ""))
+            out.append(condition("reappearance", occurrence, key, "critical",
                                  "User-recorded reappearance; review the evidence and remediation options."))
         if state == "reported_removed":
             out.append(condition("recheck_due", key, key, "high",

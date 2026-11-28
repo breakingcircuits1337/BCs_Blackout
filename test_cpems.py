@@ -78,6 +78,16 @@ class MonitoringTests(unittest.TestCase):
         self.run_monitor(30*cpems.DAY+1)
         self.assertEqual(cpems.status(self.home)["alerts"][0]["kind"],"reappearance")
 
+    def test_reappearance_new_event_reopens_even_between_runs(self):
+        self.data["exposures"]["a"]={"status":"reappeared","recorded_at":cpems.utc(self.now)}
+        self.run_monitor()
+        first=cpems.status(self.home)["alerts"][0]["id"]
+        cpems.acknowledge(self.home,first)
+        self.data["exposures"]["a"]["recorded_at"]=cpems.utc(self.now+1)
+        self.run_monitor(2)
+        second=cpems.status(self.home)["alerts"][0]["id"]
+        self.assertNotEqual(first,second)
+
     def test_deadlines_and_review_freshness(self):
         self.data["requests"]=[{"ref":"req-a","broker":"a","status":"sent","sent_at":self.now-100,"due_at":self.now-1},
                                {"ref":"req-b","broker":"a","status":"draft","sent_at":0,"due_at":self.now-1}]
