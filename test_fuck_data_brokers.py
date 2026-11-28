@@ -349,7 +349,7 @@ class Case(unittest.TestCase):
         self.assertNotIn('I am not asking you to close it', everything[0]['body'])
         del self.state['requests'][everything[0]['ref']]
         fdb.save(self.state)
-        written = fdb.call_tool('fdb_write_letters', {'match': named['name'], 'everything': 'yes'})
+        written = fdb.call_tool('fdb_write_letters', {'match': named['name'], 'everything': 'yes'}, allow_private=True)
         self.assertEqual(written['written'], 1)
         self.assertIn('I am not asking you to close it', Path(written['letters'][0]['draft']).read_text(encoding='utf-8').replace('=\n', ''))
         # "everything" changes nothing for a broker: its letter is the same one as before.
@@ -359,7 +359,7 @@ class Case(unittest.TestCase):
         # The company's own pages are shown, and the list reports a platform as what it is.
         listed = fdb.apps(self.state, named['name'])
         self.assertEqual([item['name'] for item in listed], [named['name']])
-        self.assertEqual(len(fdb.call_tool('fdb_apps', {})['platforms']), len(found))
+        self.assertEqual(len(fdb.call_tool('fdb_apps', {}, allow_private=True)['platforms']), len(found))
         self.assertTrue(all(item['their_privacy_page'].startswith('https://') or item['letter'].startswith('letters') for item in fdb.apps(self.state)))
         target = Path(self.folder.name, 'list.json')
         with mock.patch.object(fdb, 'SOURCES', [dict(source, least=1, url='') for source in fdb.SOURCES]):
@@ -600,7 +600,7 @@ class Case(unittest.TestCase):
         self.person()
         fdb.prepare(self.state, 1)
         fdb.save(self.state)
-        result = fdb.mcp_reply({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'fdb_send', 'arguments': {}}})['result']
+        result = fdb.mcp_reply({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'fdb_send', 'arguments': {}}}, allow_private=True)['result']
         self.assertTrue(result['isError'])
         self.assertIn('only the person can create', result['content'][0]['text'])
         self.assertEqual({r['state'] for r in fdb.load()['requests'].values()}, {'draft'})
@@ -665,7 +665,7 @@ class Case(unittest.TestCase):
 
     def test_an_ai_can_run_the_whole_thing_over_mcp(self):
         def rpc(method, params=None, ident=1):
-            return fdb.mcp_reply({'jsonrpc': '2.0', 'id': ident, 'method': method, **({'params': params} if params else {})})
+            return fdb.mcp_reply({'jsonrpc': '2.0', 'id': ident, 'method': method, **({'params': params} if params else {})}, allow_private=True)
 
         def call(tool, **args):
             result = rpc('tools/call', {'name': tool, 'arguments': args})['result']
@@ -674,9 +674,9 @@ class Case(unittest.TestCase):
         hello = rpc('initialize', {'protocolVersion': '2025-06-18', 'capabilities': {}, 'clientInfo': {'name': 'test', 'version': '0'}})['result']
         self.assertEqual(hello['protocolVersion'], '2025-06-18')
         self.assertEqual(hello['serverInfo']['name'], 'fuck_data_brokers')
-        self.assertIsNone(fdb.mcp_reply({'jsonrpc': '2.0', 'method': 'notifications/initialized'}))
+        self.assertIsNone(fdb.mcp_reply({'jsonrpc': '2.0', 'method': 'notifications/initialized'}, allow_private=True))
         tools = rpc('tools/list')['result']['tools']
-        self.assertEqual([t['name'] for t in tools], [t[0] for t in fdb.TOOLS])
+        self.assertEqual([t['name'] for t in tools], [t[0] for t in fdb.TOOLS if t[0] != 'fdb_send'])
         for tool in tools:
             self.assertEqual(tool['inputSchema']['type'], 'object')
         self.assertEqual(rpc('nope')['error']['code'], -32601)
@@ -908,10 +908,10 @@ class Case(unittest.TestCase):
         self.assertIn('Skipping 1 brokers: Example Broker 7', text)
         self.assertIn('Wrote 29 letters', text)
         self.assertIn('your name, your email address and your city', text)
-        result = fdb.mcp_reply({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'fdb_find_brokers', 'arguments': {'text': 'broker 7'}}})['result']
+        result = fdb.mcp_reply({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'fdb_find_brokers', 'arguments': {'text': 'broker 7'}}}, allow_private=True)['result']
         self.assertFalse(result['isError'])
         self.assertEqual(json.loads(result['content'][0]['text'])['brokers'][0]['status'], 'not asked yet')
-        result = fdb.mcp_reply({'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call', 'params': {'name': 'fdb_form_demands_id', 'arguments': {'ref': 'req-nope'}}})['result']
+        result = fdb.mcp_reply({'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call', 'params': {'name': 'fdb_form_demands_id', 'arguments': {'ref': 'req-nope'}}}, allow_private=True)['result']
         self.assertTrue(result['isError'])
 
     def test_brazil_gets_its_own_law_and_no_deadline_is_claimed_that_the_law_does_not_set(self):
@@ -940,7 +940,7 @@ class Case(unittest.TestCase):
         self.assertEqual(self.state['profile']['email2'], 'avery.other@example.com')
         self.assertIn('both email addresses', shown.getvalue())
         fdb.save(self.state)
-        result = fdb.mcp_reply({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'fdb_setup', 'arguments': {'name': 'Avery Exampleton', 'email': 'avery@example.com', 'place': 'california'}}})['result']
+        result = fdb.mcp_reply({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'fdb_setup', 'arguments': {'name': 'Avery Exampleton', 'email': 'avery@example.com', 'place': 'california'}}}, allow_private=True)['result']
         self.assertIn('privacy.ca.gov/drop', result['content'][0]['text'])
 
     def test_one_command_does_the_whole_routine_and_can_run_again_and_again(self):

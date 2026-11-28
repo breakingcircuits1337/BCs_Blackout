@@ -177,3 +177,33 @@ On Windows Task Scheduler, run your installed Python executable with the absolut
 Monitoring state is stored separately in privacy_monitor.sqlite3 under FDB_HOME (or the default application directory). It stores broker IDs, public record fingerprints, alert metadata and timestamps, not the identity profile or raw evidence. Like the original exposure database, this file is not encrypted; protect it with OS permissions and disk encryption. The dashboard is read-only and shows the last monitoring run rather than silently refreshing it. The original exposure database remains the source of history.
 
     python -m unittest test_cpems -v
+
+
+## Optional encrypted identity vault
+
+The core remains standard-library-only unless you enable the vault. Install the optional cryptography package:
+
+    python -m pip install -r requirements-vault.txt
+    python privacy_defense.py vault status
+    python privacy_defense.py vault enable
+
+Use a private application directory and unique passphrase (at least 12 characters). Before migration, move existing plaintext outbox files into protected storage or delete them after reviewing them. The application refuses migration while the old outbox is nonempty. The vault replaces the legacy state file atomically with an authenticated encrypted envelope, protecting the identity, request text, replies and local state. Newly generated email and HTML drafts are encrypted too. It does not erase previous copies or filesystem history. The separate exposure and CPEMS SQLite databases remain plaintext. Use full disk encryption. Losing the passphrase means losing access; there is no recovery service.
+
+Run the original CLI and companion normally. Each process unlocks in a private terminal and clears key references when it exits; dashboard stays unlocked until stopped. No passphrase environment variable or command-line argument is accepted. Noninteractive commands that need private state fail closed, including scheduled CPEMS runs; status/history that do not need state remain available. A secure unattended unlock is not provided. Do not run older versions against the same vaulted directory.
+
+    python privacy_defense.py vault backup my-backup
+    python privacy_defense.py vault export send.html
+
+The first command creates a non-overwriting encrypted state backup under vault-backups; it does not include drafts or the separate SQLite files. To recover manually, stop all app processes and place the encrypted backup in the application directory as the state file after separately preserving current data; unlock with the original passphrase. Backups can roll back state and do not prevent rollback attacks. The second command requires typing EXPORT and creates a plaintext copy under plaintext-exports. Open it only when ready to use it, and delete it after use. It may contain identity and letter text. For forms use forms.html; for drafts use the original .eml filename without the .vault suffix. No overwrite is permitted.
+
+Legacy CLI sending now lists the bounded recipient batch and requires typing SEND in an interactive terminal, including auto --send. Scheduled runs must omit --send. The total SMTP batch limit is 0–100 messages, including follow-ups. The MCP default mode exposes bundled public directory data only:
+
+    python fuck_data_brokers.py mcp
+
+For non-vault users who explicitly accept disclosure to a trusted MCP client, start with:
+
+    python fuck_data_brokers.py mcp --allow-private-workflow
+
+This permits the legacy private tool set except sending; private workflows are disabled entirely in vault mode. MCP cannot approve its own access through tool arguments. Review legacy private-mode outputs before using an external client. SMTP credentials are not stored; use a local prompt or existing environment configuration with awareness of its risks. See the threat model for remaining security gaps.
+
+    python -m unittest test_privacy_store -v

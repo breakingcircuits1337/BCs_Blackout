@@ -15,6 +15,7 @@ import broker_intelligence as bi
 import exposure_discovery as discovery
 import privacy_operations as operations
 import cpems
+import privacy_store as security
 
 ROOT = Path(__file__).resolve().parent
 STATES = ("suspected", "confirmed", "removal_requested", "reported_removed",
@@ -49,11 +50,11 @@ def read_json(path, default):
         return default
     return json.loads(path.read_text(encoding="utf-8"))
 
-def snapshot(home=None, bundled=None):
+def snapshot(home=None, bundled=None, allow_prompt=True):
     """Read legacy data without changing it; never return the identity profile."""
     home = Path(home) if home is not None else data_home()
     bundled = Path(bundled) if bundled is not None else ROOT / "brokers.json"
-    local = read_json(home / "state.json", {})
+    local = security.read_state(home, allow_prompt=allow_prompt)
     registry = dict(read_json(bundled, {}).get("brokers", {}))
     registry.update(local.get("brokers", {}))
     return registry, local.get("requests", {}), set(local.get("skip", []))
@@ -236,9 +237,9 @@ def exposures(home):
     finally:
         db.close()
 
-def model(home=None, bundled=None, review_file=None):
+def model(home=None, bundled=None, review_file=None, allow_prompt=True):
     home = Path(home) if home is not None else data_home()
-    registry, requests, skipped = snapshot(home, bundled)
+    registry, requests, skipped = snapshot(home, bundled, allow_prompt=allow_prompt)
     review = read_json(Path(review_file), {}) if review_file else {}
     catalog = bi.validate_catalog(read_json(ROOT / "broker_intelligence.json",
                                  {"schema_version": 1, "classifications": {}, "relationships": []}), evidence_url)
@@ -362,6 +363,9 @@ def render(data, nonce=None):
 
 def dashboard(home, port, review_file=None):
     """Bind loopback only; random route and strict Host prevent casual cross-origin access."""
+    # Unlock in the terminal before starting the HTTP server, never in a request handler.
+    if security.is_vault(home):
+        security.read_state(home)
     route = "/" + secrets.token_urlsafe(24)
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):
@@ -373,7 +377,7 @@ def dashboard(home, port, review_file=None):
                 return
             try:
                 nonce = secrets.token_urlsafe(24)
-                body = render(model(home, review_file=review_file), nonce=nonce).encode("utf-8")
+                body = render(model(home, review_file=review_file, allow_prompt=False), nonce=nonce).encode("utf-8")
             except (OSError, ValueError, sqlite3.Error):
                 self.send_error(500, "Local data could not be read")
                 return
@@ -395,6 +399,13 @@ def dashboard(home, port, review_file=None):
             pass
 
 def main(argv=None):
+    try:
+        return _main(argv)
+    finally:
+        security.clear()
+
+
+def _main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--review-file", type=Path, help="Optional reviewed public broker metadata JSON")
     subs = parser.add_subparsers(dest="command", required=True)
@@ -409,6 +420,12 @@ def main(argv=None):
     subs.add_parser("intelligence-status")
     subs.add_parser("graph")
     subs.add_parser("exposures")
+    vault = subs.add_parser("vault", help="Optional encrypted identity and request state")
+    vault_actions = vault.add_subparsers(dest="vault_action", required=True)
+    vault_actions.add_parser("enable")
+    vault_actions.add_parser("status")
+    vault_actions.add_parser("backup").add_argument("name")
+    vault_actions.add_parser("export").add_argument("name")
     monitor = subs.add_parser("monitor", help="CPEMS local monitoring and review alerts")
     monitor_actions = monitor.add_subparsers(dest="monitor_action", required=True)
     monitor_actions.add_parser("run", help="Refresh local review alerts and public registry baseline")
@@ -439,6 +456,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
     home = data_home()
     try:
+        if args.command == "vault":
+            print(json.dumps(security.vault_command(home, args), indent=2, ensure_ascii=True))
+            return 0
         if args.command == "dashboard":
             dashboard(home, args.port, args.review_file)
             return 0
@@ -468,7 +488,7 @@ def main(argv=None):
             if args.discovery_action == "plan":
                 value = discovery.investigation_plan(data["brokers"], data["exposures"], args.limit)
             else:
-                profile = read_json(home / "state.json", {}).get("profile")
+                profile = security.read_state(home).get("profile")
                 discovery.validate_profile(profile)
                 if args.file:
                     items = discovery.read_batch(args.file)
