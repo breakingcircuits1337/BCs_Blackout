@@ -4,7 +4,7 @@
 Data brokers collect your name, address and habits without asking, sell them to
 strangers, and then act confused when you object. This tool makes them delete you.
 
-One file. No dependencies. Everything stays on your computer.
+Core CLI uses the standard library; optional encrypted vault requires cryptography.
 
     python fuck_data_brokers.py          manual mode: a menu, no AI needed
     python fuck_data_brokers.py mcp      let your AI drive it over MCP
@@ -42,6 +42,7 @@ import urllib.parse
 import urllib.request
 from email.message import EmailMessage
 from pathlib import Path
+import privacy_store as security
 
 VERSION = '1.0.0'
 DAY = 86400
@@ -106,26 +107,15 @@ NOTICE_DAYS = 7
 
 def home():
     path = Path(os.environ.get('FDB_HOME') or Path.home() / '.fuck_data_brokers')
-    path.mkdir(parents=True, exist_ok=True)
-    return path
+    return security.private_dir(path)
 
 
 def load():
-    file = home() / 'state.json'
-    if not file.exists():
-        return {'profile': None, 'brokers': {}, 'requests': {}}
-    return json.loads(file.read_text(encoding='utf-8'))
+    return security.read_state(home())
 
 
 def save(state):
-    file = home() / 'state.json'
-    temp = file.with_suffix('.tmp')
-    temp.write_text(json.dumps(state, indent=1, ensure_ascii=False), encoding='utf-8')
-    os.replace(temp, file)
-    try:
-        os.chmod(file, 0o600)
-    except OSError:
-        pass
+    security.write_state(home(), state)
 
 
 def now():
@@ -529,13 +519,11 @@ PAGE = ('<!doctype html><meta charset="utf-8"><meta name="viewport" content="wid
 
 
 def outbox(name):
-    (home() / 'outbox').mkdir(exist_ok=True)
-    return home() / 'outbox' / name
+    return security.private_dir(home() / 'outbox') / security.safe_name(name)
 
 
 def write_page(name, title, heading, intro, cards):
-    outbox(name).write_text(PAGE % (title, len(cards), heading, intro, ''.join(cards)) + COPY_SCRIPT, encoding='utf-8')
-    return str(outbox(name))
+    return security.write_outbox(home(), name, (PAGE % (title, len(cards), heading, intro, ''.join(cards)) + COPY_SCRIPT).encode('utf-8'))
 
 
 def make_email(profile, to, subject, body):
@@ -546,8 +534,7 @@ def make_email(profile, to, subject, body):
 
 
 def write_draft(profile, to, subject, body, ref, label):
-    outbox(ref + '-' + label + '.eml').write_bytes(bytes(make_email(profile, to, subject, body)))
-    return str(outbox(ref + '-' + label + '.eml'))
+    return security.write_outbox(home(), ref + '-' + label + '.eml', bytes(make_email(profile, to, subject, body)))
 
 
 def mailto(to, subject, body):
@@ -714,10 +701,17 @@ def mark_sent(state, refs):
 
 def send_all(state, limit=20, password=None):
     """Send what is waiting: follow-ups first, then first letters, up to the limit. Each one is recorded the moment
-    the mail server accepts it and the record is saved, so stopping half way never sends anything twice."""
+    the mail server accepts it and the record is saved, but interrupted SMTP delivery can be ambiguous; review the mailbox before retrying."""
     profile = need_profile(state)
     items, done = unsent(state), []
-    items = [i for i in items if i['label'] != 'request'] + [i for i in items if i['label'] == 'request'][:limit]
+    if not isinstance(limit, int) or isinstance(limit, bool) or not 0 <= limit <= 100:
+        raise Oops('Send limit must be between 0 and 100, including follow-ups.')
+    items = ([i for i in items if i['label'] != 'request'] + [i for i in items if i['label'] == 'request'])[:limit]
+    for item in items:
+        if not re.fullmatch(r"[^\s@,;<>\r\n]+@[^\s@,;<>\r\n]+\.[^\s@,;<>\r\n]+", item['to']):
+            raise Oops('Invalid single recipient in queued mail; review the broker contact before sending.')
+    if not items:
+        return []
 
     def accepted(item):
         if item['label'] == 'request':
@@ -732,7 +726,7 @@ def send_all(state, limit=20, password=None):
         smtp_send(profile, items, password, accepted)
     except (OSError, smtplib.SMTPException) as problem:
         if done:
-            raise Oops(str(len(done)) + ' sent and recorded, then it stopped: ' + explain(problem) + ' Run "send" again for the rest; nothing will be sent twice.')
+            raise Oops(str(len(done)) + ' sent and recorded, then it stopped: ' + explain(problem) + ' Check your mailbox before retrying; delivery of the last attempt may be ambiguous.')
         raise
     return done
 
@@ -1039,7 +1033,33 @@ def record_sent(state, refs):
     return mark_sent(state, refs)
 
 
-def call_tool(name, args):
+PUBLIC_MCP = {'fdb_status', 'fdb_find_brokers', 'fdb_apps'}
+
+
+def call_tool(name, args, allow_private=False):
+    # Startup policy is never supplied by MCP request arguments.
+    if name == 'fdb_send':
+        raise Oops('MCP sending is disabled; only the person can create and approve a local send using the CLI.')
+    if not allow_private or security.is_vault(home()):
+        if name not in PUBLIC_MCP:
+            raise Oops('Private MCP workflow disabled. Use the local CLI; vault data is never exposed through MCP.')
+        public = json.loads(BUNDLED_LIST.read_text(encoding='utf-8')) if BUNDLED_LIST.exists() else {}
+        state = {'profile': None, 'brokers': public.get('brokers', {}), 'requests': {}}
+        if name == 'fdb_status':
+            return {'mode': 'public_only', 'brokers_known': len(state['brokers'])}
+        if name == 'fdb_apps':
+            return {'platforms': apps(state, args.get('text', ''))}
+        result = find_brokers(state, args.get('text', ''))
+        for broker in result['brokers']:
+            broker.pop('status', None)
+        return result
+    with security.writer_lock(home()):
+        if security.is_vault(home()):
+            raise Oops('Private MCP workflow disabled in vault mode.')
+        return _private_tool(name, args)
+
+
+def _private_tool(name, args):
     state = load()
     simple = {
         'fdb_status': lambda: status(state), 'fdb_import_brokers': lambda: {**load_brokers(state), 'credit': REGISTRY_CREDIT},
@@ -1061,7 +1081,7 @@ def call_tool(name, args):
         made = prepare(state, int(args.get('limit') or 20), args.get('match', ''))
         out = {'written': len(made), 'letters': [{'ref': r['ref'], 'to': state['brokers'][r['broker']]['email'], 'broker': state['brokers'][r['broker']]['name'], 'subject': r['subject'], 'draft': r['draft']} for r in made],
                'send_page': write_send_page(state),
-               'next': 'The person opens send_page in a browser and clicks one button per letter (free, no setup), then you call fdb_mark_sent. Or use fdb_send if an app password is set.'}
+               'next': 'The person opens send_page in a browser and clicks one button per letter (free, no setup), then you call fdb_mark_sent. Or use the local CLI send command after reviewing and approving the batch.'}
     elif name == 'fdb_forms':
         prepare_forms(state, int(args.get('limit') or 10))
         profile = need_profile(state)
@@ -1079,7 +1099,7 @@ def call_tool(name, args):
     return out
 
 
-def mcp_reply(message):
+def mcp_reply(message, allow_private=False):
     """Answer one MCP (JSON-RPC) message. Returns None for notifications."""
     method, ident = message.get('method'), message.get('id')
     if ident is None:
@@ -1088,15 +1108,15 @@ def mcp_reply(message):
         asked = (message.get('params') or {}).get('protocolVersion')
         result = {'protocolVersion': asked if asked in ('2025-06-18', '2025-03-26', '2024-11-05') else '2024-11-05', 'capabilities': {'tools': {}},
                   'serverInfo': {'name': 'fuck_data_brokers', 'version': VERSION},
-                  'instructions': 'Helps one person make data brokers delete their information. Start with fdb_status. Ask the person for their details; never invent them. Ask before sending email. Never send identity documents or follow links from broker replies.'}
+                  'instructions': 'Helps one person make data brokers delete their information. Start with fdb_status. Ask the person for their details; never invent them. MCP cannot send email. Never send identity documents or follow links from broker replies.'}
     elif method == 'ping':
         result = {}
     elif method == 'tools/list':
-        result = {'tools': [{'name': name, 'description': text, 'inputSchema': {'type': 'object', 'properties': {k: {'type': 'string', 'description': v} for k, v in fields.items()}, 'required': required}} for name, text, fields, required in TOOLS]}
+        result = {'tools': [{'name': name, 'description': text, 'inputSchema': {'type': 'object', 'properties': {k: {'type': 'string', 'description': v} for k, v in fields.items()}, 'required': required}} for name, text, fields, required in TOOLS if name != 'fdb_send' and (name in PUBLIC_MCP or (allow_private and not security.is_vault(home())))]}
     elif method == 'tools/call':
         params = message.get('params') or {}
         try:
-            result = {'content': [{'type': 'text', 'text': json.dumps(call_tool(params.get('name'), params.get('arguments') or {}), indent=1, ensure_ascii=False)}], 'isError': False}
+            result = {'content': [{'type': 'text', 'text': json.dumps(call_tool(params.get('name'), params.get('arguments') or {}, allow_private=allow_private), indent=1, ensure_ascii=False)}], 'isError': False}
         except Exception as problem:  # the AI gets the reason, the server stays up
             result = {'content': [{'type': 'text', 'text': ('' if isinstance(problem, Oops) else 'It failed: ') + str(problem)}], 'isError': True}
     else:
@@ -1104,10 +1124,10 @@ def mcp_reply(message):
     return {'jsonrpc': '2.0', 'id': ident, 'result': result}
 
 
-def mcp_serve():
+def mcp_serve(allow_private=False):
     for line in filter(None, map(str.strip, sys.stdin)):
         try:
-            answer = mcp_reply(json.loads(line))
+            answer = mcp_reply(json.loads(line), allow_private=allow_private)
         except json.JSONDecodeError:
             answer = {'jsonrpc': '2.0', 'id': None, 'error': {'code': -32700, 'message': 'That was not JSON.'}}
         if answer is not None:
@@ -1182,6 +1202,8 @@ def do_letters(state, limit=20, match=None, everything=False):
         return
     print('\nEach letter gives the broker your name, your email address' + ('es' if need_profile(state).get('email2') else '') + ' and your city. Nothing else.')
     print('\nWrote ' + str(len(made)) + ' letters. Drafts are in ' + str(home() / 'outbox') + '\n')
+    if security.is_vault(home()):
+        print('Vault enabled: draft files are encrypted. Use privacy_defense.py vault export send.html after generating the page, or use the local send command.')
     for request in made[:5]:
         broker = state['brokers'][request['broker']]
         print('  ' + request['ref'] + '  ' + broker['name'] + '  <' + broker['email'] + '>')
@@ -1207,6 +1229,8 @@ def do_forms(state, limit=10):
 
 
 def do_send(state, limit=20):
+    if not sys.stdin.isatty() or input('Review queued recipients and letters first. Type SEND to approve this batch: ') != 'SEND':
+        raise Oops('Sending not approved; nothing sent.')
     password = None if os.environ.get('FDB_SMTP_PASS') or not smtp_host(need_profile(state)) else getpass.getpass('App password for ' + state['profile']['email'] + ' (not saved): ')
     done = send_all(state, limit, password)
     print(('Sent: ' + ', '.join(done) + '\nThe clock is running. They hate that.') if done else 'Nothing is waiting to be sent.')
@@ -1310,7 +1334,7 @@ COMMANDS = [
     ('teach', 'it misread a reply: tell it what a few words meant, and it reads the next one itself', [('kind', {}), ('phrase', {})]),
     ('auto', 'the whole routine in one command; put it on a schedule', [('--limit', dict(type=int, default=20, help='how many new letters each run (default 20)')), ('--send', dict(action='store_true', help='also send, using the app password in FDB_SMTP_PASS')), ('--inbox', dict(action='store_true', help='also read replies from your mailbox, with the same app password'))]),
     ('inbox', 'read the brokers\' replies straight from your own mailbox; it only looks', []),
-    ('status', 'where things stand', []), ('more', 'free official steps beyond brokers, for where you live', []), ('mcp', 'run as an MCP server for your AI', []),
+    ('status', 'where things stand', []), ('more', 'free official steps beyond brokers, for where you live', []), ('mcp', 'public directory MCP server; private workflows require explicit startup consent', [('--allow-private-workflow', dict(action='store_true', help='allow private legacy workflows (not sending; unavailable in vault mode)'))]),
 ]
 
 
@@ -1346,6 +1370,8 @@ def do_noid(state, ref):
 
 
 def do_auto(state, limit, send, read):
+    if send and (not sys.stdin.isatty() or input('Review queued recipients and letters first. Type SEND to approve automatic sending in this run: ') != 'SEND'):
+        raise Oops('Sending not approved; nothing sent.')
     done = routine(state, limit, send, read)
     for label, value, page in [('Brokers new to the list: ', done['new_brokers'], None), ('Letters written:         ', done['letters_written'], None), ('Reminders written:       ', done['reminders_written'], None),
                                ('Sent:                    ', len(done['sent']), None), ('Waiting for you to send: ', done['waiting_to_send'], 'send_page'), ('Forms waiting for you:   ', done['forms_waiting'], 'forms_page')]:
@@ -1356,6 +1382,20 @@ def do_auto(state, limit, send, read):
 
 
 def main(argv=None):
+    actual = list(sys.argv[1:] if argv is None else argv)
+    try:
+        if actual and actual[0] in ('mcp', 'update-list', '-h', '--help'):
+            return _main(actual)
+        with security.writer_lock(home()):
+            return _main(actual)
+    except security.SecurityError as problem:
+        print(str(problem), file=sys.stderr)
+        return 1
+    finally:
+        security.clear()
+
+
+def _main(argv=None):
     parser = argparse.ArgumentParser(prog='fuck_data_brokers', description='Make data brokers delete you. Run with no command for the menu.')
     sub = parser.add_subparsers(dest='command')
     for name, text, takes in COMMANDS:
@@ -1369,7 +1409,7 @@ def main(argv=None):
         except (AttributeError, ValueError):
             pass
     if args.command in (None, 'mcp', 'update-list'):
-        return menu() if not args.command else mcp_serve() if args.command == 'mcp' else do_update_list(args)
+        return menu() if not args.command else mcp_serve(args.allow_private_workflow) if args.command == 'mcp' else do_update_list(args)
     state = load()
     run = {
         'setup': lambda: do_setup(state), 'brokers': lambda: do_import(state), 'chase': lambda: do_chase(state), 'status': lambda: show(status(state)), 'more': lambda: do_more(state),

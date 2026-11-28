@@ -6,3 +6,10 @@ privacy_exposure.sqlite3*
 private-results.json
 private-results-*.json
 privacy_monitor.sqlite3*
+state.json
+outbox/
+.security/
+plaintext-exports/
+vault-backups/
+*.vault
+.private-*
