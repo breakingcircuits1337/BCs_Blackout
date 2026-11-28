@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 import broker_intelligence as bi
 import exposure_discovery as discovery
 import privacy_operations as operations
+import cpems
 
 ROOT = Path(__file__).resolve().parent
 STATES = ("suspected", "confirmed", "removal_requested", "reported_removed",
@@ -24,7 +25,7 @@ TRANSITIONS = {
     "confirmed": {"removal_requested", "reported_removed", "verified_removed", "dismissed"},
     "removal_requested": {"reported_removed", "verified_removed", "dismissed"},
     "reported_removed": {"verified_removed", "reappeared"},
-    "verified_removed": {"reappeared"},
+    "verified_removed": {"reappeared", "verified_removed"},
     "reappeared": {"confirmed", "removal_requested", "reported_removed", "verified_removed"},
     "dismissed": {"suspected", "confirmed"},
 }
@@ -202,8 +203,8 @@ def record_exposure(home, registry, broker, status, evidence_type, evidence, con
         raise ValueError("Provide an HTTPS evidence URL; it will not be fetched or stored in full")
     if status != "suspected" and not confirmed:
         raise ValueError("Explicit personal review required (--confirm)")
-    if status == "verified_removed" and evidence_type != "manual_recheck":
-        raise ValueError("Verified removal requires a manual recheck")
+    if status in ("verified_removed", "reappeared") and evidence_type != "manual_recheck":
+        raise ValueError("Verified removal and reappearance require a manual recheck")
     if status == "reported_removed" and evidence_type != "broker_response":
         raise ValueError("Reported removal requires broker response evidence")
     db = open_exposures(home)
@@ -257,6 +258,7 @@ def model(home=None, bundled=None, review_file=None):
     return {"brokers": rows, "graph": graph, "exposures": observed,
             "requests": request_rows, "request_counts": dict(counts),
             "discovery_plan": discovery.investigation_plan(rows, observed),
+            "monitoring": cpems.status(home), "exposure_history": cpems.history(home, limit=50),
             "exposure_counts": dict(collections.Counter(row["exposure"] for row in rows)),
             "intelligence_counts": {"directory_entries": len(rows),
                                     "canonical_entries": len({row["canonical_id"] for row in rows}),
@@ -291,6 +293,21 @@ def render(data, nonce=None):
             return "-"
     graph = data["graph"]
     observed = data["exposure_counts"]
+    monitoring = data.get("monitoring", {})
+    alerts = monitoring.get("alerts", [])
+    monitor_panel = ("<h2 id='monitoring'>CPEMS — Continuous Personal Exposure Monitoring</h2>" +
+                     "<p>Local review alerts only; no automatic searches, notices or exposure changes. Last run: " +
+                     esc(monitoring.get("last_run") or "Not initialized") + " · Pending alerts: " +
+                     esc(monitoring.get("pending_count", 0)) + " · Public registry baseline: " +
+                     esc(monitoring.get("registry_count", 0)) + " entries.</p>" +
+                     table(("Alert ID", "Type", "Broker", "Severity", "Review task", "Due (UTC)"),
+                           [(a["id"], a["kind"], names.get(a["broker"], a["broker"]), a["severity"], a["message"],
+                             date(a["due_at"])) for a in alerts]) +
+                     "<p>Showing " + esc(len(alerts)) + " pending alerts. Run <code>python privacy_defense.py monitor run</code> to update the queue; use <code>monitor status</code> and <code>monitor ack ALERT_ID</code> to review it. Refresh this page after a run.</p>" +
+                     "<h3>Recent exposure history</h3><p>Manual evidence events, newest first (up to 50). Repeated verified rechecks reset the review clock.</p>" +
+                     table(("Broker", "State", "Evidence type", "Evidence host", "Recorded"),
+                           [(names.get(e["broker"], e["broker"]), e["status"], e["evidence_type"], e["evidence_host"], e["recorded_at"])
+                            for e in data.get("exposure_history", [])]))
     cards = [("Directory entries", len(rows)), ("Source-backed entities", data["intelligence_counts"]["source_backed_entities"]), ("Request records", len(data["requests"])),
              ("Confirmed exposure", observed.get("confirmed", 0)),
              ("Reported removed", observed.get("reported_removed", 0)),
@@ -307,9 +324,9 @@ def render(data, nonce=None):
             "table{border-collapse:collapse;width:100%;background:#18252e}th,td{text-align:left;padding:12px;"
             "border-bottom:1px solid #334954;overflow-wrap:anywhere}th{position:sticky;top:0;background:#253743}"
              + graph_css + ops_css + "</style><main><h1>Personal Privacy Defense</h1><p>Local dashboard · no external requests · read-only</p>"
-            "<nav><a href='#operations'>Operations center</a><a href='#directory'>Broker intelligence</a><a href='#exposure'>Exposure</a>"
+            "<nav><a href='#operations'>Operations center</a><a href='#monitoring'>CPEMS</a><a href='#directory'>Broker intelligence</a><a href='#exposure'>Exposure</a>"
             "<a href='#discovery'>Discovery</a><a href='#requests'>Requests</a><a href='#graph'>Relationships</a></nav>" +
-            ops_ui + "<div id=\"ops-payload\" hidden>" + ops_payload + "</div><h2>Original overview and reference tables</h2><div class='cards'>" +
+            ops_ui + "<div id=\"ops-payload\" hidden>" + ops_payload + "</div>" + monitor_panel + "<h2>Original overview and reference tables</h2><div class='cards'>" +
             "".join("<div class='card'><strong>" + esc(v) + "</strong>" + esc(k) + "</div>" for k, v in cards) +
             "</div><h2 id='exposure'>Exposure records</h2><p>Manual evidence only. A missing listing is not proof of complete deletion.</p>" +
             table(("Broker", "State", "Evidence type", "Evidence host", "Recorded"),
@@ -392,6 +409,17 @@ def main(argv=None):
     subs.add_parser("intelligence-status")
     subs.add_parser("graph")
     subs.add_parser("exposures")
+    monitor = subs.add_parser("monitor", help="CPEMS local monitoring and review alerts")
+    monitor_actions = monitor.add_subparsers(dest="monitor_action", required=True)
+    monitor_actions.add_parser("run", help="Refresh local review alerts and public registry baseline")
+    monitor_status = monitor_actions.add_parser("status", help="Read pending alerts without updating state")
+    monitor_status.add_argument("--all-active", action="store_true", help="Include acknowledged active alerts")
+    monitor_status.add_argument("--limit", type=int, choices=range(1, 1001), metavar="1-1000", default=100)
+    ack = monitor_actions.add_parser("ack", help="Acknowledge an active alert; does not change evidence")
+    ack.add_argument("alert_id")
+    hist = monitor_actions.add_parser("history", help="Read manual exposure history")
+    hist.add_argument("--broker")
+    hist.add_argument("--limit", type=int, choices=range(1, 1001), metavar="1-1000", default=100)
     discover = subs.add_parser("discover", help="Offline investigation plan and own-data evidence matching")
     actions = discover.add_subparsers(dest="discovery_action", required=True)
     plan = actions.add_parser("plan", help="Prioritized broker leads without personal identifiers")
@@ -421,6 +449,19 @@ def main(argv=None):
             url = getpass.getpass("Evidence URL (only host retained): ")
             record_exposure(home, registry, args.broker, args.status, args.type, url, args.confirm)
             print("Local exposure event recorded.")
+            return 0
+        if args.command == "monitor":
+            if args.monitor_action == "run":
+                data = model(home, review_file=args.review_file)
+                value = cpems.run(home, data, ROOT / "brokers.json")
+            elif args.monitor_action == "status":
+                value = cpems.status(home, args.all_active, args.limit)
+            elif args.monitor_action == "history":
+                value = cpems.history(home, args.broker, args.limit)
+            else:
+                cpems.acknowledge(home, args.alert_id)
+                value = {"acknowledged": args.alert_id}
+            print(json.dumps(value, indent=2, ensure_ascii=True))
             return 0
         data = model(home, review_file=args.review_file)
         if args.command == "discover":

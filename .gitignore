@@ -5,3 +5,4 @@ message.txt
 privacy_exposure.sqlite3*
 private-results.json
 private-results-*.json
+privacy_monitor.sqlite3*

@@ -286,3 +286,5 @@ Source-backed broker intelligence is available via `python privacy_defense.py in
 Privacy-preserving discovery: run `python privacy_defense.py discover plan` for offline investigation leads, or `python privacy_defense.py discover scan --help` to analyze your own locally copied evidence. See [the discovery guide](docs/privacy-defense.md#privacy-preserving-exposure-discovery).
 
 The [Personal Privacy Operations Center](docs/privacy-defense.md#personal-privacy-operations-center) adds interactive filters, exposure and remediation analytics, broker risk rankings, response deadline queues and a unified read-only investigation workspace. Launch with `python privacy_defense.py dashboard`.
+
+[Continuous Personal Exposure Monitoring System (CPEMS)](docs/privacy-defense.md#continuous-personal-exposure-monitoring-system-cpems) adds local review alerts, registry change tracking, manual recheck scheduling and exposure history. Run `python privacy_defense.py monitor run` and `python privacy_defense.py monitor status`; schedule the run locally for ongoing checks. No automatic searches or sending.
