@@ -276,3 +276,7 @@ They use made-up people and brokers. Nothing is sent and nothing is downloaded.
 ## License
 
 MIT. Take it, change it, share it. The broker list is a public record published by the State of California and is not covered by this license.
+
+## Personal Privacy Defense (experimental)
+
+Run `python privacy_defense.py dashboard` for a local, read-only dashboard, broker intelligence, relationship graph and manually verified exposure tracking. See [the privacy defense guide](docs/privacy-defense.md). No automated discovery or sending is performed by this companion.

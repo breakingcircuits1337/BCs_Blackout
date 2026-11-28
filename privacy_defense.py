@@ -1,0 +1,359 @@
+"""Local, offline-first privacy defense analysis. No outbound network calls."""
+import argparse
+import collections
+import datetime
+import html
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import sqlite3
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import urlsplit
+
+ROOT = Path(__file__).resolve().parent
+STATES = ("suspected", "confirmed", "removal_requested", "reported_removed",
+          "verified_removed", "reappeared", "dismissed")
+TRANSITIONS = {
+    "unknown": {"suspected", "confirmed"},
+    "suspected": {"confirmed", "dismissed"},
+    "confirmed": {"removal_requested", "reported_removed", "verified_removed", "dismissed"},
+    "removal_requested": {"reported_removed", "verified_removed", "dismissed"},
+    "reported_removed": {"verified_removed", "reappeared"},
+    "verified_removed": {"reappeared"},
+    "reappeared": {"confirmed", "removal_requested", "reported_removed", "verified_removed"},
+    "dismissed": {"suspected", "confirmed"},
+}
+RULES = [
+    ("people-search", "critical", r"\b(people search|people finder|background check|person lookup)\b"),
+    ("location", "critical", r"\b(location|geolocation|geospatial)\b"),
+    ("financial", "high", r"\b(credit|financial|finance)\b"),
+    ("health", "high", r"\b(health|medical|pharma)\b"),
+    ("advertising", "medium", r"\b(advertising|marketing|adtech)\b"),
+    ("business contact", "medium", r"\b(business contact|lead generation)\b"),
+]
+RANK = {"critical": 0, "high": 1, "medium": 2, "unknown": 3}
+EVIDENCE_TYPES = ("public_listing", "search_result", "broker_response",
+                  "manual_recheck", "authorized_notification")
+
+def data_home():
+    return Path(os.environ.get("FDB_HOME") or Path.home() / ".fuck_data_brokers")
+
+def read_json(path, default):
+    if not path.exists():
+        return default
+    return json.loads(path.read_text(encoding="utf-8"))
+
+def snapshot(home=None, bundled=None):
+    """Read legacy data without changing it; never return the identity profile."""
+    home = Path(home) if home is not None else data_home()
+    bundled = Path(bundled) if bundled is not None else ROOT / "brokers.json"
+    local = read_json(home / "state.json", {})
+    registry = dict(read_json(bundled, {}).get("brokers", {}))
+    registry.update(local.get("brokers", {}))
+    return registry, local.get("requests", {}), set(local.get("skip", []))
+
+def domain(value):
+    """Exact host only: not an ownership claim or public-suffix approximation."""
+    if not isinstance(value, str) or not value.strip():
+        return ""
+    try:
+        value = value.strip()
+        parsed = urlsplit(value if "://" in value else "https://" + value)
+        host = (parsed.hostname or "").lower().rstrip(".")
+        if parsed.scheme not in ("http", "https") or parsed.username or parsed.password:
+            return ""
+        if host.startswith("www."):
+            host = host[4:]
+        if not re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+", host):
+            return ""
+        return host
+    except ValueError:
+        return ""
+
+def intelligence(registry, reviewed=None):
+    """Name heuristics are tentative; unknown is not equivalent to low risk."""
+    reviewed = reviewed or {}
+    result = []
+    for key, broker in registry.items():
+        name = str(broker.get("name", key))
+        category, priority, confidence = "unclassified", "unknown", "unknown"
+        basis = "No reviewed classification"
+        if key.startswith("app-"):
+            category, basis = "platform", "Bundled platform entry"
+        else:
+            for cat, risk, pattern in RULES:
+                if re.search(pattern, name, re.I):
+                    category, priority, confidence = cat, risk, "low"
+                    basis = "Name-based heuristic; review required"
+                    break
+        item = reviewed.get(key, {})
+        if (isinstance(item, dict) and item.get("priority") in RANK
+                and isinstance(item.get("category"), str) and item["category"].strip()
+                and evidence_url(item.get("source_url", ""))):
+            category, priority, confidence = item["category"], item["priority"], "reviewed"
+            basis = item["source_url"]
+        result.append({"id": key, "name": name, "category": category,
+                       "priority": priority, "confidence": confidence, "basis": basis,
+                       "source": str(broker.get("source", "")),
+                       "website_domain": domain(broker.get("website", "")),
+                       "privacy_domain": domain(broker.get("rights_url", "")),
+                       "email_domain": domain(str(broker.get("email", "")).rsplit("@", 1)[-1])
+                       if "@" in str(broker.get("email", "")) else "",
+                       "channel": "email" if broker.get("email") else
+                       ("form/page" if broker.get("rights_url") else "unknown")})
+    return sorted(result, key=lambda row: (RANK[row["priority"]], row["name"].casefold(), row["id"]))
+
+def evidence_url(value):
+    """Validate syntax only; never visit the URL."""
+    if not isinstance(value, str) or not value.startswith("https://") or len(value) > 2048:
+        return False
+    try:
+        p = urlsplit(value)
+        return bool(domain(value) and not p.username and not p.password and
+                    not any(c.isspace() for c in value))
+    except ValueError:
+        return False
+
+def relationship_graph(rows, reviewed=None):
+    """Separate observed shared hosts from documented, reviewed relationships."""
+    nodes = [{"id": "broker:" + row["id"], "label": row["name"], "kind": "broker"} for row in rows]
+    edges, groups = [], collections.defaultdict(set)
+    for row in rows:
+        for field in ("website_domain", "privacy_domain", "email_domain"):
+            host = row[field]
+            if host:
+                groups[host].add(row["id"])
+                edges.append({"from": "broker:" + row["id"], "to": "domain:" + host,
+                              "kind": field, "confidence": "observed",
+                              "source": row["source"] or "local registry"})
+    nodes.extend({"id": "domain:" + host, "label": host, "kind": "domain"} for host in sorted(groups))
+    ids = {row["id"] for row in rows}
+    for link in reviewed or []:
+        if not isinstance(link, dict):
+            continue
+        left, right = link.get("from"), link.get("to")
+        if (not isinstance(left, str) or not isinstance(right, str) or
+                left not in ids or right not in ids or left == right or
+                link.get("kind") not in ("parent_of", "affiliate_of", "data_provider_to") or
+                link.get("confidence") not in ("high", "medium", "low") or
+                not evidence_url(link.get("source_url", ""))):
+            continue
+        edges.append({"from": "broker:" + left, "to": "broker:" + right,
+                      "kind": link["kind"], "confidence": link["confidence"],
+                      "source": link["source_url"]})
+    clusters = [{"domain": host, "brokers": sorted(members)} for host, members in sorted(groups.items())
+                if len(members) > 1]
+    return {"nodes": nodes, "edges": edges, "shared_domains": clusters}
+
+def open_exposures(home):
+    """Separate local database; no identity fields or raw listing URLs retained."""
+    home = Path(home)
+    home.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path = home / "privacy_exposure.sqlite3"
+    if path.is_symlink():
+        raise ValueError("Refusing a symlinked exposure database")
+    fd = os.open(str(path), os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    os.close(fd)
+    if os.name == "posix":
+        os.chmod(path, 0o600)
+    db = sqlite3.connect(str(path))
+    db.execute("""CREATE TABLE IF NOT EXISTS events (
+        id INTEGER PRIMARY KEY, broker TEXT NOT NULL, status TEXT NOT NULL,
+        evidence_type TEXT NOT NULL, evidence_host TEXT NOT NULL, recorded_at TEXT NOT NULL)""")
+    return db
+
+def record_exposure(home, registry, broker, status, evidence_type, evidence, confirmed=False):
+    if broker not in registry:
+        raise ValueError("Unknown broker ID")
+    if status not in STATES or evidence_type not in EVIDENCE_TYPES:
+        raise ValueError("Invalid status or evidence type")
+    if not evidence_url(evidence):
+        raise ValueError("Provide an HTTPS evidence URL; it will not be fetched or stored in full")
+    if status != "suspected" and not confirmed:
+        raise ValueError("Explicit personal review required (--confirm)")
+    if status == "verified_removed" and evidence_type != "manual_recheck":
+        raise ValueError("Verified removal requires a manual recheck")
+    if status == "reported_removed" and evidence_type != "broker_response":
+        raise ValueError("Reported removal requires broker response evidence")
+    db = open_exposures(home)
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        previous = db.execute("SELECT status FROM events WHERE broker=? ORDER BY id DESC LIMIT 1",
+                              (broker,)).fetchone()
+        before = previous[0] if previous else "unknown"
+        if status not in TRANSITIONS[before]:
+            raise ValueError("Invalid transition: " + before + " -> " + status)
+        db.execute("INSERT INTO events(broker,status,evidence_type,evidence_host,recorded_at) VALUES(?,?,?,?,?)",
+                   (broker, status, evidence_type, domain(evidence),
+                    datetime.datetime.now(datetime.timezone.utc).isoformat()))
+        db.commit()
+    finally:
+        db.close()
+
+def exposures(home):
+    path = Path(home) / "privacy_exposure.sqlite3"
+    if not path.exists():
+        return {}
+    if path.is_symlink():
+        raise ValueError("Refusing a symlinked exposure database")
+    db = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
+    try:
+        return {row[0]: {"status": row[1], "evidence_type": row[2],
+                         "evidence_host": row[3], "recorded_at": row[4]}
+                for row in db.execute("SELECT broker,status,evidence_type,evidence_host,recorded_at FROM events ORDER BY id")}
+    finally:
+        db.close()
+
+def model(home=None, bundled=None, review_file=None):
+    home = Path(home) if home is not None else data_home()
+    registry, requests, skipped = snapshot(home, bundled)
+    review = read_json(Path(review_file), {}) if review_file else {}
+    rows = intelligence(registry, review.get("classifications"))
+    graph = relationship_graph(rows, review.get("relationships"))
+    observed = exposures(home)
+    counts = collections.Counter(str(req.get("state", "unknown")) for req in requests.values())
+    request_rows = []
+    for ref, req in requests.items():
+        request_rows.append({"ref": ref, "broker": req.get("broker", ""),
+                             "status": req.get("state", "unknown"), "due_at": req.get("due_at", 0)})
+    for row in rows:
+        row["exposure"] = observed.get(row["id"], {}).get("status", "unknown")
+        row["skipped"] = row["id"] in skipped
+    return {"brokers": rows, "graph": graph, "exposures": observed,
+            "requests": request_rows, "request_counts": dict(counts),
+            "exposure_counts": dict(collections.Counter(row["exposure"] for row in rows))}
+
+def render(data):
+    """Render escaped, read-only HTML without scripts, external assets or profile data."""
+    esc = lambda x: html.escape(str(x), quote=True)
+    rows = data["brokers"]
+    names = {row["id"]: row["name"] for row in rows}
+    def table(headers, values):
+        return ("<div class='scroll'><table><thead><tr>" +
+                "".join("<th>" + esc(h) + "</th>" for h in headers) +
+                "</tr></thead><tbody>" + "".join("<tr>" + "".join("<td>" + esc(v) + "</td>" for v in row)
+                + "</tr>" for row in values) + "</tbody></table></div>")
+    def date(value):
+        try:
+            return datetime.datetime.fromtimestamp(value, datetime.timezone.utc).date().isoformat() if value else "-"
+        except (ValueError, TypeError, OverflowError, OSError):
+            return "-"
+    graph = data["graph"]
+    observed = data["exposure_counts"]
+    cards = [("Directory entries", len(rows)), ("Request records", len(data["requests"])),
+             ("Confirmed exposure", observed.get("confirmed", 0)),
+             ("Reported removed", observed.get("reported_removed", 0)),
+             ("Verified listing removed", observed.get("verified_removed", 0)),
+             ("Reappeared", observed.get("reappeared", 0))]
+    return ("<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width'>"
+            "<title>Privacy Defense</title><style>"
+            "*{box-sizing:border-box}body{margin:0;background:#101820;color:#e1e9ee;font:16px system-ui,sans-serif}"
+            "main{max-width:1280px;margin:auto;padding:32px}h1{font-size:2.4rem;margin:0}h2{margin-top:2rem}"
+            "p{color:#b5c4cf}nav{display:flex;gap:16px;flex-wrap:wrap}a{color:#82e3cf}.cards{display:grid;"
+            "grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:24px 0}"
+            ".card{background:#1a2832;padding:18px;border:1px solid #334954;border-radius:10px}"
+            ".card strong{display:block;font-size:2rem;color:#82e3cf}.scroll{overflow:auto;max-height:520px}"
+            "table{border-collapse:collapse;width:100%;background:#18252e}th,td{text-align:left;padding:12px;"
+            "border-bottom:1px solid #334954;overflow-wrap:anywhere}th{position:sticky;top:0;background:#253743}"
+            "</style><main><h1>Personal Privacy Defense</h1><p>Local dashboard · no external requests · read-only</p>"
+            "<nav><a href='#directory'>Broker intelligence</a><a href='#exposure'>Exposure</a>"
+            "<a href='#requests'>Requests</a><a href='#graph'>Relationships</a></nav><div class='cards'>" +
+            "".join("<div class='card'><strong>" + esc(v) + "</strong>" + esc(k) + "</div>" for k, v in cards) +
+            "</div><h2 id='exposure'>Exposure records</h2><p>Manual evidence only. A missing listing is not proof of complete deletion.</p>" +
+            table(("Broker", "State", "Evidence type", "Evidence host", "Recorded"),
+                  [(names.get(k, k), v["status"], v["evidence_type"], v["evidence_host"], v["recorded_at"])
+                   for k, v in data["exposures"].items()]) +
+            "<h2 id='requests'>Request history</h2><p>Legacy request states are not independent verification.</p>" +
+            table(("Reference", "Broker", "State", "Due (UTC)"),
+                  [(v["ref"], names.get(v["broker"], v["broker"]), v["status"], date(v["due_at"]) for v in data["requests"]]) +
+            "<h2 id='directory'>Broker intelligence</h2><p>Heuristic priorities are tentative. Unknown does not mean safe. Use browser Find to search.</p>" +
+            table(("ID", "Broker", "Category", "Priority", "Confidence", "Basis", "Source", "Channel", "Exposure", "Skipped"),
+                  [(v["id"], v["name"], v["category"], v["priority"], v["confidence"], v["basis"], v["source"],
+                    v["channel"], v["exposure"], v["skipped"]) for v in rows]) +
+            "<h2 id='graph'>Relationship graph</h2><p>Shared domains are observed associations, not ownership. Reviewed links require sources.</p>" +
+            table(("Shared domain", "Associated brokers"), [(c["domain"], ", ".join(names.get(k,k) for k in c["brokers"]))
+                  for c in graph["shared_domains"]]) +
+            table(("From", "Relationship", "To", "Confidence", "Source"),
+                  [(names.get(e["from"][7:], e["from"]), e["kind"], names.get(e["to"][7:], e["to"]), e["confidence"], e["source"])
+                   for e in graph["edges"] if e["kind"] in ("parent_of", "affiliate_of", "data_provider_to")]) +
+            "</main></html>")
+
+def dashboard(home, port, review_file=None):
+    """Bind loopback only; random route and strict Host prevent casual cross-origin access."""
+    route = "/" + secrets.token_urlsafe(24)
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *_):
+            pass  # do not log the private route
+        def do_GET(self):
+            if (self.headers.get("Host") != "127.0.0.1:" + str(self.server.server_port)
+                    or self.path != route or self.headers.get("Sec-Fetch-Site") == "cross-site"):
+                self.send_error(404)
+                return
+            try:
+                body = render(model(home, review_file=review_file)).encode("utf-8")
+            except (OSError, ValueError, sqlite3.Error):
+                self.send_error(500, "Local data could not be read")
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+            self.end_headers()
+            self.wfile.write(body)
+    with HTTPServer(("127.0.0.1", port), Handler) as server:
+        print("Open http://127.0.0.1:" + str(server.server_port) + route + " (Ctrl+C to stop)", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--review-file", type=Path, help="Optional reviewed public broker metadata JSON")
+    subs = parser.add_subparsers(dest="command", required=True)
+    web = subs.add_parser("dashboard")
+    web.add_argument("--port", type=int, default=0)
+    directory = subs.add_parser("intelligence")
+    directory.add_argument("--search", default="")
+    directory.add_argument("--priority", choices=tuple(RANK))
+    subs.add_parser("graph")
+    subs.add_parser("exposures")
+    add = subs.add_parser("record")
+    add.add_argument("broker")
+    add.add_argument("status", choices=STATES)
+    add.add_argument("--type", required=True, choices=EVIDENCE_TYPES)
+    add.add_argument("--confirm", action="store_true", help="I reviewed evidence about my own data")
+    args = parser.parse_args(argv)
+    home = data_home()
+    try:
+        if args.command == "dashboard":
+            dashboard(home, args.port, args.review_file)
+            return 0
+        if args.command == "record":
+            registry, _, _ = snapshot(home)
+            # Prompt instead of putting a potentially identifying URL in shell history.
+            import getpass
+            url = getpass.getpass("Evidence URL (only host retained): ")
+            record_exposure(home, registry, args.broker, args.status, args.type, url, args.confirm)
+            print("Local exposure event recorded.")
+            return 0
+        data = model(home, review_file=args.review_file)
+        if args.command == "intelligence":
+            value = [row for row in data["brokers"] if args.search.casefold() in row["name"].casefold()
+                     and (not args.priority or args.priority == row["priority"])]
+        else:
+            value = data["graph" if args.command == "graph" else "exposures"]
+        print(json.dumps(value, indent=2, ensure_ascii=True))
+        return 0
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        print("Privacy defense operation failed: " + str(exc), file=__import__("sys").stderr)
+        return 1
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -2,3 +2,4 @@ __pycache__/
 *.pyc
 update.txt
 message.txt
+privacy_exposure.sqlite3*
