@@ -122,3 +122,21 @@ To record one candidate after checking the original evidence:
     python privacy_defense.py discover review --own-data --file private-results.json --item 1
 
 Specify --broker with a candidate broker ID if the host is shared. Type RECORD at the interactive prompt to approve. The tool records only a suspected exposure, broker ID, source type, public hostname and timestamp using the existing exposure tracker. No request is drafted or sent. Existing exposure cases and skipped brokers are not overwritten. This does not change or reconcile the legacy mail-request state. Confirm exposure separately using the original record command after verifying the listing. The dashboard displays investigation leads and approved suspected exposures. Discovery state is not a new identity vault; the existing local profile and database are still unencrypted.
+
+
+## Personal Privacy Operations Center
+
+    python privacy_defense.py dashboard
+
+The Operations Center is the first dashboard section. It offers snapshot-wide KPI cards, exposure and request distributions, canonical broker risk rankings, an investigation workspace, and a response deadline queue. Search by broker, alias, ID or published host; combine category, priority, exposure, request state, deadline and queue filters; sort by risk, name or earliest deadline. The workspace paginates 25 groups at a time and the deadline queue shows the first 100 open records. Selecting a deadline opens its broker investigation; the selected broker can be opened in the relationship graph. Refresh reloads the local snapshot.
+
+The dashboard groups explicit aliases, but counts each latest exposure record and each request separately so conflicting evidence is not silently collapsed. Risk counts exclude platform entries and missing registry entries. Verified listing removal progress is verified_removed / all non-dismissed exposure records, not a privacy score, population estimate, or proof of complete deletion. No denominator is shown as a percentage when there are no eligible records. Broker-reported removals, no-record replies and independently checked listing removals remain distinct.
+
+Deadline indicators use the original request tracker's initial due_at only when the request is sent, acknowledged or answered and has a valid sent_at. Overdue means the stored deadline is past; due soon is within seven days. Drafts are not sent; blocked and refused requests require review. Follow-up and final-notice timers are intentionally excluded because the legacy tracker may set those when drafting rather than sending. The dashboard does not validate applicable laws or determine regulatory violations.
+
+Investigation details show published channels as inert text, evidence host/type, recorded state, request history and a suggested manual action. It is read-only; recording evidence, changing a case, drafting and sending remain in the original CLI or discovery workflow. No personal profile, raw correspondence or full evidence URLs are added to the dashboard payload. No network requests, local browser storage or external assets are used. Existing plaintext state remains unchanged. Anyone with access to the private loopback dashboard URL may see its snapshot.
+
+Additional tests:
+
+    python -m unittest test_privacy_operations -v
+    node --test test_privacy_operations.js

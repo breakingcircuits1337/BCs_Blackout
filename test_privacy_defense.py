@@ -93,6 +93,9 @@ class PrivacyDefenseTests(unittest.TestCase):
         self.assertIn("&lt;/div&gt;&lt;script&gt;bad", page)
         self.assertIn('id="graph-svg"', page)
         self.assertIn('id="graph-payload"', page)
+        self.assertIn('id="ops-payload"', page)
+        self.assertIn('id="ops-results"', page)
+        self.assertNotIn("</div><script>bad</script>", page)
 
     def test_no_network_needed(self):
         with patch("socket.create_connection", side_effect=AssertionError("network forbidden")):

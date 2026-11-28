@@ -204,5 +204,9 @@
         relation.value = "all"; confidence.value = "all"; hops.value = "1"; zoom.value = "100";
         updateSearch(); redraw();
     });
+    document.addEventListener("fdb:explore-broker", event => {
+        const id = event.detail && event.detail.id;
+        if (index.nodes.has(id)) choose(id);
+    });
     updateSearch(); redraw();
 }());
