@@ -140,3 +140,40 @@ Additional tests:
 
     python -m unittest test_privacy_operations -v
     node --test test_privacy_operations.js
+
+
+## Continuous Personal Exposure Monitoring System (CPEMS)
+
+CPEMS maintains a local review queue and an audit history of manually recorded exposure events. It is a scheduled reminder and change-detection engine, not a network exposure scanner. It never contacts brokers, sends requests, searches for a person or changes exposure states on its own.
+
+    python privacy_defense.py monitor run
+    python privacy_defense.py monitor status
+    python privacy_defense.py monitor status --all-active
+    python privacy_defense.py monitor ack ALERT_ID
+    python privacy_defense.py monitor history --broker ca-1241
+
+Run creates a baseline on the first invocation without labeling every existing broker new. Subsequent runs compare public bundled broker entry IDs and fingerprints, reporting additions, removals and changes in the local snapshot. Registry aliases remain individual registry entries; platforms are excluded. A missing registry entry does not mean a company ceased operations or deleted personal data. Refresh the bundled public dataset using the repository's normal registry update workflow; CPEMS itself never downloads it. Empty/malformed snapshots and decreases greater than half are rejected to protect the previous baseline. Review such changes manually before replacing the monitoring database (which resets alert history).
+
+Review scheduling: broker-reported removal prompts manual verification; verified listing removal prompts another manual review after 30 days for critical priority, 60 for high and 90 for medium or unknown. A skipped broker or skipped alias suppresses its personal review alerts. A user-recorded reappearance creates a critical review alert. CPEMS also reviews initial request deadlines from the original tracker and intelligence/privacy channel freshness. These are internal deadlines, not findings of legal noncompliance. Condition alerts are deduplicated and resolve when their conditions disappear; acknowledging an active condition does not change evidence. A changed due date or resolved-and-recurring condition opens it again. Registry change alerts persist until acknowledged. Acknowledged active alerts can still be viewed with --all-active. The dashboard shows pending alerts and the 50 most recent manual exposure events; it does not run monitoring when opened.
+
+To document another manual check of an already verified-removed listing:
+
+    python privacy_defense.py record BROKER_ID verified_removed --type manual_recheck --confirm
+
+If you manually confirm the same previously removed listing has returned:
+
+    python privacy_defense.py record BROKER_ID reappeared --type manual_recheck --confirm
+
+The tool prompts for the evidence URL and stores only its host. A successful manual recheck creates a new history event and resets the recheck timer. Reappearance is never inferred from registry updates. Use the original discovery and request workflows for further action.
+
+### Schedule locally
+
+Use your operating system's scheduler (not a cloud service) to run the monitoring command daily. For example, a Linux/macOS cron entry (replace both paths with your own absolute paths; use the same FDB_HOME as interactive runs):
+
+    0 9 * * * /usr/bin/python3 /path/to/privacy_defense.py monitor run
+
+On Windows Task Scheduler, run your installed Python executable with the absolute script path and arguments monitor run, using the same user account and FDB_HOME. CPEMS runs once per invocation; there is no installed background daemon or automatic OS notification. Open the dashboard or run monitor status to see alerts. Avoid redirecting case details to shared logs. The daily schedule does not send requests or make external queries.
+
+Monitoring state is stored separately in privacy_monitor.sqlite3 under FDB_HOME (or the default application directory). It stores broker IDs, public record fingerprints, alert metadata and timestamps, not the identity profile or raw evidence. Like the original exposure database, this file is not encrypted; protect it with OS permissions and disk encryption. The dashboard is read-only and shows the last monitoring run rather than silently refreshing it. The original exposure database remains the source of history.
+
+    python -m unittest test_cpems -v
