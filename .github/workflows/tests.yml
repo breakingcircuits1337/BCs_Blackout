@@ -39,6 +39,9 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Tests, including the leak check
         run: python -m unittest -v
+      - name: Interactive graph logic tests
+        if: matrix.os == 'ubuntu-latest'
+        run: node --test test_privacy_graph.js
       - name: The tool starts
         run: python fuck_data_brokers.py --help
       - name: A first run works from nothing
