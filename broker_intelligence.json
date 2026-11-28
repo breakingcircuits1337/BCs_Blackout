@@ -1,0 +1,220 @@
+{
+  "schema_version": 1,
+  "classifications": {
+    "ca-1241": {
+      "expected_name": "TruthFinder, LLC",
+      "category": "people-search",
+      "priority": "critical",
+      "source_url": "https://search.ftc.gov/news-events/news/press-releases/2023/09/ftc-says-truthfinder-instant-checkmate-deceived-users-about-background-report-accuracy-violated-fcra",
+      "reviewed_on": "2026-11-28",
+      "source_type": "regulator",
+      "note": "FTC describes subscription background-report services; priority reflects potential exposure, not current misconduct.",
+      "channel": {
+        "url": "https://suppression.peopleconnect.us/",
+        "scope": "listing_suppression",
+        "note": "Shared PeopleConnect suppression route; does not establish full deletion.",
+        "reviewed_on": "2026-11-28"
+      },
+      "additional_sources": [
+        "https://peopleconnect.us/privacy-policy/"
+      ]
+    },
+    "ca-1242": {
+      "expected_name": "Intelius, LLC",
+      "category": "people-search",
+      "priority": "critical",
+      "source_url": "https://peopleconnect.us/",
+      "reviewed_on": "2026-11-28",
+      "source_type": "company",
+      "note": "Company identifies Intelius as a people-search brand.",
+      "channel": {
+        "url": "https://suppression.peopleconnect.us/",
+        "scope": "listing_suppression",
+        "note": "Shared PeopleConnect suppression route.",
+        "reviewed_on": "2026-11-28"
+      },
+      "additional_sources": [
+        "https://peopleconnect.us/privacy-policy/"
+      ]
+    },
+    "ca-1243": {
+      "expected_name": "Instant Checkmate LLC",
+      "category": "people-search",
+      "priority": "critical",
+      "source_url": "https://search.ftc.gov/news-events/news/press-releases/2023/09/ftc-says-truthfinder-instant-checkmate-deceived-users-about-background-report-accuracy-violated-fcra",
+      "reviewed_on": "2026-11-28",
+      "source_type": "regulator",
+      "note": "FTC describes people-search and background-report services.",
+      "channel": {
+        "url": "https://suppression.peopleconnect.us/",
+        "scope": "listing_suppression",
+        "note": "Shared PeopleConnect suppression route.",
+        "reviewed_on": "2026-11-28"
+      },
+      "additional_sources": [
+        "https://peopleconnect.us/privacy-policy/"
+      ]
+    },
+    "ca-1095": {
+      "expected_name": "Outlogic, LLC",
+      "category": "location",
+      "priority": "critical",
+      "source_url": "https://www.ftc.gov/news-events/news/press-releases/2024/04/ftc-finalizes-order-x-mode-successor-outlogic-prohibiting-it-sharing-or-selling-sensitive-location",
+      "reviewed_on": "2026-11-28",
+      "source_type": "regulator",
+      "note": "Historical FTC settlement restricts sensitive location data sharing; no claim of current violation."
+    },
+    "ca-1512": {
+      "expected_name": "Mobilewalla, Inc.",
+      "category": "location",
+      "priority": "critical",
+      "source_url": "https://www.ftc.gov/news-events/news/press-releases/2025/01/ftc-finalizes-order-mobilewalla-selling-sensitive-location-data",
+      "reviewed_on": "2026-11-28",
+      "source_type": "regulator",
+      "note": "Historical FTC final order restricts sensitive location data sale; no claim of current violation."
+    },
+    "ca-1248": {
+      "expected_name": "InMarket Media, LLC",
+      "category": "location",
+      "priority": "critical",
+      "source_url": "https://www.ftc.gov/news-events/news/press-releases/2024/05/ftc-finalizes-order-inmarket-prohibiting-it-selling-or-sharing-precise-location-data",
+      "reviewed_on": "2026-11-28",
+      "source_type": "regulator",
+      "note": "Historical FTC final settlement restricts precise location data sale or sharing."
+    },
+    "ca-1129": {
+      "expected_name": "Foursquare Labs, Inc.",
+      "category": "location",
+      "priority": "critical",
+      "source_url": "https://foursquare.com/legal/privacy-center/us-state-consumer-privacy-notice/",
+      "reviewed_on": "2026-11-28",
+      "source_type": "company",
+      "note": "Company notice describes precise geolocation collection under stated conditions.",
+      "channel": {
+        "url": "https://foursquare.com/legal/privacy-center/",
+        "scope": "privacy_choices",
+        "note": "Privacy center lists choices including sensitive-data limits.",
+        "reviewed_on": "2026-11-28"
+      }
+    },
+    "ca-1026": {
+      "expected_name": "Epsilon Data Management, LLC",
+      "category": "advertising",
+      "priority": "medium",
+      "source_url": "https://legal.epsilon.com/dsr",
+      "reviewed_on": "2026-11-28",
+      "source_type": "company",
+      "note": "Company describes marketing and consumer data licensing.",
+      "channel": {
+        "url": "https://legal.epsilon.com/dsr",
+        "scope": "privacy_choices",
+        "note": "Company data subject request portal.",
+        "reviewed_on": "2026-11-28"
+      }
+    },
+    "ca-1089": {
+      "expected_name": "LiveRamp Holdings, Inc.",
+      "category": "identity-resolution",
+      "priority": "high",
+      "source_url": "https://liveramp.com/privacy/my-privacy-choices",
+      "reviewed_on": "2026-11-28",
+      "source_type": "company",
+      "note": "Company describes sensitive identifiers for identity resolution.",
+      "channel": {
+        "url": "https://liveramp.com/privacy/my-privacy-choices",
+        "scope": "privacy_choices",
+        "note": "Some deletion requests require proof of identity and residence; review requirements; never upload ID automatically.",
+        "reviewed_on": "2026-11-28"
+      }
+    },
+    "ca-1494": {
+      "expected_name": "Neustar Information Services, Inc.",
+      "category": "identity-resolution",
+      "priority": "high",
+      "source_url": "https://newsroom.transunion.com/transunion-and-neustar-announce-transaction-close/",
+      "reviewed_on": "2026-11-28",
+      "source_type": "company",
+      "note": "Historical acquisition announcement describes Neustar identity resolution; current privacy notice also covers Neustar.",
+      "channel": {
+        "url": "https://www.transunion.com/privacy/neustar",
+        "scope": "privacy_choices",
+        "note": "Company privacy notice describes choices and verification requirements.",
+        "reviewed_on": "2026-11-28"
+      },
+      "additional_sources": [
+        "https://www.transunion.com/privacy/neustar"
+      ]
+    },
+    "ca-1409": {
+      "expected_name": "TransUnion Interactive, Inc.",
+      "category": "advertising",
+      "priority": "medium",
+      "source_url": "https://www.transunion.com/privacy/media-digital-marketing-solutions",
+      "reviewed_on": "2026-11-28",
+      "source_type": "company",
+      "note": "TransUnion marketing solutions notice identifies Consumer Interactive among covered businesses.",
+      "additional_sources": [
+        "https://www.transunion.com/ccpa-metrics"
+      ]
+    },
+    "ca-1408": {
+      "expected_name": "TransUnion Digital LLC",
+      "category": "advertising",
+      "priority": "medium",
+      "source_url": "https://www.transunion.com/privacy/media-digital-marketing-solutions",
+      "reviewed_on": "2026-11-28",
+      "source_type": "company",
+      "note": "TransUnion marketing solutions notice and metrics identify affiliated registered brokers.",
+      "additional_sources": [
+        "https://www.transunion.com/ccpa-metrics"
+      ]
+    }
+  },
+  "relationships": [
+    {
+      "from": "ca-1241",
+      "to": "ca-1242",
+      "kind": "affiliate_of",
+      "confidence": "high",
+      "source_url": "https://peopleconnect.us/privacy-policy/",
+      "reviewed_on": "2026-11-28",
+      "note": "Both brands appear in the PeopleConnect privacy policy; direction does not imply ownership."
+    },
+    {
+      "from": "ca-1242",
+      "to": "ca-1243",
+      "kind": "affiliate_of",
+      "confidence": "high",
+      "source_url": "https://peopleconnect.us/privacy-policy/",
+      "reviewed_on": "2026-11-28",
+      "note": "Both brands appear in the PeopleConnect privacy policy; direction does not imply ownership."
+    },
+    {
+      "from": "ca-1241",
+      "to": "ca-1243",
+      "kind": "affiliate_of",
+      "confidence": "high",
+      "source_url": "https://peopleconnect.us/privacy-policy/",
+      "reviewed_on": "2026-11-28",
+      "note": "Both brands appear in the PeopleConnect privacy policy; direction does not imply ownership."
+    },
+    {
+      "from": "ca-1494",
+      "to": "ca-1409",
+      "kind": "affiliate_of",
+      "confidence": "high",
+      "source_url": "https://www.transunion.com/ccpa-metrics",
+      "reviewed_on": "2026-11-28",
+      "note": "TransUnion privacy metrics identify Neustar and TransUnion Interactive among its companies; no claim about transfers."
+    },
+    {
+      "from": "ca-1408",
+      "to": "ca-1409",
+      "kind": "affiliate_of",
+      "confidence": "high",
+      "source_url": "https://www.transunion.com/ccpa-metrics",
+      "reviewed_on": "2026-11-28",
+      "note": "TransUnion metrics identify both entities as TransUnion companies."
+    }
+  ]
+}

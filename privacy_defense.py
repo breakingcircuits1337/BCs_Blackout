@@ -11,6 +11,7 @@ import secrets
 import sqlite3
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import urlsplit
+import broker_intelligence as bi
 
 ROOT = Path(__file__).resolve().parent
 STATES = ("suspected", "confirmed", "removal_requested", "reported_removed",
@@ -72,9 +73,10 @@ def domain(value):
     except ValueError:
         return ""
 
-def intelligence(registry, reviewed=None):
+def intelligence(registry, reviewed=None, curated=None):
     """Name heuristics are tentative; unknown is not equivalent to low risk."""
     reviewed = reviewed or {}
+    curated = curated or {}
     result = []
     for key, broker in registry.items():
         name = str(broker.get("name", key))
@@ -88,17 +90,38 @@ def intelligence(registry, reviewed=None):
                     category, priority, confidence = cat, risk, "low"
                     basis = "Name-based heuristic; review required"
                     break
-        item = reviewed.get(key, {})
-        if (isinstance(item, dict) and item.get("priority") in RANK
-                and isinstance(item.get("category"), str) and item["category"].strip()
-                and evidence_url(item.get("source_url", ""))):
+        item = curated.get(key, {})
+        if item:
             category, priority, confidence = item["category"], item["priority"], "reviewed"
             basis = item["source_url"]
+        local = reviewed.get(key, {})
+        local_override = False
+        if (isinstance(local, dict) and local.get("priority") in RANK
+                and isinstance(local.get("category"), str) and local["category"].strip()
+                and evidence_url(local.get("source_url", ""))):
+            category, priority, confidence = local["category"], local["priority"], "reviewed"
+            basis = local["source_url"]
+            local_override = True
+        metadata = local if local_override else item
+        channel = item.get("channel", {})
+        website_domains = bi.domains(broker.get("website", ""), domain)
+        privacy_domains = bi.domains(broker.get("rights_url", ""), domain)
         result.append({"id": key, "name": name, "category": category,
                        "priority": priority, "confidence": confidence, "basis": basis,
                        "source": str(broker.get("source", "")),
-                       "website_domain": domain(broker.get("website", "")),
-                       "privacy_domain": domain(broker.get("rights_url", "")),
+                       "website_domain": website_domains[0] if website_domains else "",
+                       "privacy_domain": privacy_domains[0] if privacy_domains else "",
+                       "website_domains": website_domains,
+                       "privacy_domains": privacy_domains,
+                       "canonical_id": bi.canonical_id(registry, key),
+                       "review_origin": "local" if local_override else ("bundled" if item else "none"),
+                       "reviewed_on": metadata.get("reviewed_on", ""),
+                       "freshness": bi.freshness(metadata.get("reviewed_on", "")),
+                       "source_type": metadata.get("source_type", "local" if local_override else ""),
+                       "review_note": metadata.get("note", ""),
+                       "additional_sources": metadata.get("additional_sources", []),
+                       "reviewed_channel": channel,
+                       "channel_freshness": bi.freshness(channel.get("reviewed_on", "")),
                        "email_domain": domain(str(broker.get("email", "")).rsplit("@", 1)[-1])
                        if "@" in str(broker.get("email", "")) else "",
                        "channel": "email" if broker.get("email") else
@@ -122,8 +145,10 @@ def relationship_graph(rows, reviewed=None):
     edges, groups = [], collections.defaultdict(set)
     for row in rows:
         for field in ("website_domain", "privacy_domain", "email_domain"):
-            host = row[field]
-            if host:
+            hosts = row.get(field + "s", [row[field]])
+            for host in hosts:
+                if not host:
+                    continue
                 groups[host].add(row["id"])
                 edges.append({"from": "broker:" + row["id"], "to": "domain:" + host,
                               "kind": field, "confidence": "observed",
@@ -142,7 +167,9 @@ def relationship_graph(rows, reviewed=None):
             continue
         edges.append({"from": "broker:" + left, "to": "broker:" + right,
                       "kind": link["kind"], "confidence": link["confidence"],
-                      "source": link["source_url"]})
+                      "source": link["source_url"], "reviewed_on": link.get("reviewed_on", ""),
+                      "freshness": bi.freshness(link.get("reviewed_on", "")),
+                      "note": link.get("note", "")})
     clusters = [{"domain": host, "brokers": sorted(members)} for host, members in sorted(groups.items())
                 if len(members) > 1]
     return {"nodes": nodes, "edges": edges, "shared_domains": clusters}
@@ -210,8 +237,11 @@ def model(home=None, bundled=None, review_file=None):
     home = Path(home) if home is not None else data_home()
     registry, requests, skipped = snapshot(home, bundled)
     review = read_json(Path(review_file), {}) if review_file else {}
-    rows = intelligence(registry, review.get("classifications"))
-    graph = relationship_graph(rows, review.get("relationships"))
+    catalog = bi.validate_catalog(read_json(ROOT / "broker_intelligence.json",
+                                 {"schema_version": 1, "classifications": {}, "relationships": []}), evidence_url)
+    curated, relationships = bi.matched_catalog(catalog, registry)
+    rows = intelligence(registry, review.get("classifications"), curated)
+    graph = relationship_graph(rows, relationships + (review.get("relationships") or []))
     observed = exposures(home)
     counts = collections.Counter(str(req.get("state", "unknown")) for req in requests.values())
     request_rows = []
@@ -223,7 +253,13 @@ def model(home=None, bundled=None, review_file=None):
         row["skipped"] = row["id"] in skipped
     return {"brokers": rows, "graph": graph, "exposures": observed,
             "requests": request_rows, "request_counts": dict(counts),
-            "exposure_counts": dict(collections.Counter(row["exposure"] for row in rows))}
+            "exposure_counts": dict(collections.Counter(row["exposure"] for row in rows)),
+            "intelligence_counts": {"directory_entries": len(rows),
+                                    "canonical_entries": len({row["canonical_id"] for row in rows}),
+                                    "source_backed_entries": sum(row["review_origin"] == "bundled" for row in rows),
+                                    "source_backed_entities": len({row["canonical_id"] for row in rows if row["review_origin"] == "bundled"}),
+                                    "review_due_entries": sum(row["freshness"] == "review_due" for row in rows),
+                                    "reviewed_channels": sum(bool(row["reviewed_channel"]) for row in rows)}}
 
 def render(data, nonce=None):
     """Render escaped, read-only HTML with a nonce-protected local graph script."""
@@ -247,7 +283,7 @@ def render(data, nonce=None):
             return "-"
     graph = data["graph"]
     observed = data["exposure_counts"]
-    cards = [("Directory entries", len(rows)), ("Request records", len(data["requests"])),
+    cards = [("Directory entries", len(rows)), ("Source-backed entities", data["intelligence_counts"]["source_backed_entities"]), ("Request records", len(data["requests"])),
              ("Confirmed exposure", observed.get("confirmed", 0)),
              ("Reported removed", observed.get("reported_removed", 0)),
              ("Verified listing removed", observed.get("verified_removed", 0)),
@@ -277,6 +313,12 @@ def render(data, nonce=None):
             table(("ID", "Broker", "Category", "Priority", "Confidence", "Basis", "Source", "Channel", "Exposure", "Skipped"),
                   [(v["id"], v["name"], v["category"], v["priority"], v["confidence"], v["basis"], v["source"],
                     v["channel"], v["exposure"], v["skipped"]) for v in rows]) +
+            "<h3>Source-backed intelligence and published privacy channels</h3><p>Review dates refer to source review, not successful submission. Channels are informational only. Review due after 180 days; no automatic contact.</p>" +
+            table(("Broker", "Canonical ID", "Category", "Source type", "Reviewed", "Freshness", "Evidence", "Notes", "Privacy channel", "Scope", "Channel notes", "Channel review"),
+                  [(v["name"], v["canonical_id"], v["category"], v["source_type"], v["reviewed_on"], v["freshness"],
+                    v["basis"], v["review_note"], v["reviewed_channel"].get("url", ""),
+                    v["reviewed_channel"].get("scope", ""), v["reviewed_channel"].get("note", ""),
+                    v["channel_freshness"]) for v in rows if v["review_origin"] != "none"]) +
             "<h2 id='graph'>Relationship graph</h2><p>Shared domains are observed associations, not ownership. Reviewed links require sources.</p>" +
             graph_ui + "<div id=\"graph-payload\" hidden>" + graph_payload + "</div>" +
             "<script nonce=\"" + esc(nonce) + "\">" + graph_script + "</script>" +
@@ -330,6 +372,10 @@ def main(argv=None):
     directory = subs.add_parser("intelligence")
     directory.add_argument("--search", default="")
     directory.add_argument("--priority", choices=tuple(RANK))
+    directory.add_argument("--reviewed-only", action="store_true")
+    directory.add_argument("--canonical-only", action="store_true")
+    directory.add_argument("--category")
+    subs.add_parser("intelligence-status")
     subs.add_parser("graph")
     subs.add_parser("exposures")
     add = subs.add_parser("record")
@@ -353,8 +399,14 @@ def main(argv=None):
             return 0
         data = model(home, review_file=args.review_file)
         if args.command == "intelligence":
-            value = [row for row in data["brokers"] if args.search.casefold() in row["name"].casefold()
-                     and (not args.priority or args.priority == row["priority"])]
+            value = [row for row in data["brokers"] if args.search.casefold() in " ".join(
+                     [row["name"], row["id"]] + row["website_domains"] + row["privacy_domains"]).casefold()
+                     and (not args.priority or args.priority == row["priority"])
+                     and (not args.category or args.category.casefold() == row["category"].casefold())
+                     and (not args.reviewed_only or row["review_origin"] != "none")
+                     and (not args.canonical_only or row["canonical_id"] == row["id"])]
+        elif args.command == "intelligence-status":
+            value = data["intelligence_counts"]
         else:
             value = data["graph" if args.command == "graph" else "exposures"]
         print(json.dumps(value, indent=2, ensure_ascii=True))
