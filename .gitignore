@@ -13,3 +13,4 @@ plaintext-exports/
 vault-backups/
 *.vault
 .private-*
+complaint-exports/
