@@ -57,6 +57,11 @@ jobs:
           if (!(Test-Path $iscc)) { throw 'Inno Setup not found' }
           & $iscc packaging\windows.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Dependency SBOM and artifact checksums
+        run: |
+          python -m pip install cyclonedx-bom
+          cyclonedx-py environment --output-file release/python-dependencies.cdx.json
+          python release_integrity.py release
       - uses: actions/upload-artifact@v4
         with:
           name: privacy-defense-${{ matrix.os }}

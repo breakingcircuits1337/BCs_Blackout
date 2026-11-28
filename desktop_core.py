@@ -10,6 +10,8 @@ import fuck_data_brokers as legacy
 import privacy_defense as defense
 import privacy_store as security
 import regulatory_evidence as regulatory
+import metadata_store as metadata
+import vault_recovery
 
 ASSETS = ("brokers.json", "more_brokers.json", "platforms.json", "learned.json",
           "broker_intelligence.json", "privacy_graph.html", "privacy_graph.js",
@@ -66,6 +68,20 @@ class DesktopSession:
         with security.writer_lock(self.home):
             security.enable(self.home, phrase)
         self.lock()
+
+    def migration_needed(self):
+        return self.vaulted() and 'legacy' in metadata.status(self.home).values()
+
+    def migrate_metadata(self):
+        self.require()
+        self.stop_dashboard()
+        with security.writer_lock(self.home):
+            return metadata.migrate(self.home)
+
+    def full_backup(self, name):
+        self.require()
+        with security.writer_lock(self.home):
+            return vault_recovery.backup(self.home, name)
 
     def backup(self, name):
         self.require()

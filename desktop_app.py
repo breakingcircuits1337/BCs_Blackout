@@ -125,6 +125,15 @@ def launch(home, smoke=False):
             session.unlock(phrase)
         finally:
             phrase = None
+        if session.migration_needed():
+            if not messagebox.askyesno('Metadata migration', 'Existing exposure/monitoring data needs encryption. Close all other app versions and protect a backup first. Migrate now? Earlier plaintext copies are not securely erased.', parent=root):
+                lock()
+                return
+            try:
+                session.migrate_metadata()
+            except Exception:
+                lock()
+                raise
         refresh()
         if not session.summary()["profile_ready"]:
             setup()
@@ -183,7 +192,7 @@ def launch(home, smoke=False):
         if session.vaulted():
             messagebox.showinfo("Vault", "Vault already enabled.", parent=root)
             return
-        if not messagebox.askyesno("Enable vault", "Encrypt identity state and new drafts? Existing copies and SQLite metadata remain plaintext. Move old outbox files to protected storage first. There is no passphrase recovery.", parent=root):
+        if not messagebox.askyesno("Enable vault", "Encrypt identity state and new drafts? Existing copies are not erased. Existing metadata migration will be offered at next unlock. Move old outbox files to protected storage first. There is no passphrase recovery.", parent=root):
             return
         one = simpledialog.askstring("Vault", "Unique passphrase (12+ characters)", show="*", parent=root)
         if one is None:
@@ -203,6 +212,12 @@ def launch(home, smoke=False):
         if name:
             session.backup(name)
             messagebox.showinfo("Backup", "Encrypted state backup saved in vault-backups. It does not include exposure databases or drafts.", parent=root)
+
+    def full_backup():
+        name = simpledialog.askstring('Encrypted recovery snapshot', 'Backup name (letters, numbers, hyphens)', parent=root)
+        if name:
+            session.full_backup(name)
+            messagebox.showinfo('Backup', 'Encrypted recovery snapshot saved in vault-backups. Includes state, encrypted metadata and encrypted outbox; excludes plaintext exports.', parent=root)
 
     def dashboard():
         url = session.start_dashboard()
@@ -406,6 +421,7 @@ def launch(home, smoke=False):
     button(left, "Setup / edit my profile", setup)
     button(left, "Enable encrypted vault", enable_vault)
     button(left, "Encrypted state backup", backup)
+    button(left, "Full encrypted recovery snapshot", full_backup)
     button(left, "Open Operations Center", dashboard)
     button(left, "Find broker / prepare a draft", find_broker)
     button(left, "Review a request", request_view)

@@ -11,6 +11,7 @@ import sqlite3
 import time
 
 from privacy_operations import deadline
+import metadata_store as metadata
 
 DAY = 86400
 RECHECK_DAYS = {"critical": 30, "high": 60, "medium": 90, "unknown": 90}
@@ -115,39 +116,12 @@ def conditions(data, now):
                                  "Privacy channel review is due; check the published channel before use."))
     return out
 
-def connect(home, write=False):
-    home = Path(home)
-    path = home / DB_NAME
-    if path.is_symlink():
-        raise ValueError("Refusing symlinked monitoring database")
-    if not write:
-        if not path.exists():
-            return None
-        return sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
-    home.mkdir(mode=0o700, parents=True, exist_ok=True)
-    fd = os.open(str(path), os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
-    os.close(fd)
-    if os.name == "posix":
-        os.chmod(path, 0o600)
-    db = sqlite3.connect(str(path), timeout=30)
-    db.executescript("""
-        CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS registry (id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS alerts (
-            id TEXT PRIMARY KEY, kind TEXT NOT NULL, broker TEXT NOT NULL, target TEXT NOT NULL,
-            severity TEXT NOT NULL, message TEXT NOT NULL, due_at REAL,
-            first_seen TEXT NOT NULL, last_seen TEXT NOT NULL,
-            active INTEGER NOT NULL, acknowledged INTEGER NOT NULL, persistent INTEGER NOT NULL);
-    """)
-    return db
-
 def run(home, data, public_registry, now=None):
     """Transactional, idempotent condition reconciliation and public registry baseline update."""
     now = time.time() if now is None else now
     stamped = utc(now)
     current = registry_snapshot(public_registry)
-    db = connect(home, True)
-    try:
+    with metadata.connect(home, metadata.MONITOR, write=True) as db:
         db.execute("BEGIN IMMEDIATE")
         meta = dict(db.execute("SELECT key,value FROM meta"))
         previous = dict(db.execute("SELECT id,fingerprint FROM registry"))
@@ -191,16 +165,13 @@ def run(home, data, public_registry, now=None):
         return {"baseline_created": not initialized, "registry_count": len(current),
                 "registry_changes": {k: len(v) for k, v in changes.items()},
                 "active_conditions": len(active), "last_run": stamped}
-    finally:
-        db.close()
-
+ 
 def status(home, include_acknowledged=False, limit=100):
-    db = connect(home)
-    if db is None:
-        return {"initialized": False, "last_run": "", "registry_count": 0,
-                "pending_count": 0, "counts": {}, "alerts": [], "shown": 0}
-    db.row_factory = sqlite3.Row
-    try:
+    with metadata.connect(home, metadata.MONITOR) as db:
+        if db is None:
+            return {"initialized": False, "last_run": "", "registry_count": 0,
+                    "pending_count": 0, "counts": {}, "alerts": [], "shown": 0}
+        db.row_factory = sqlite3.Row
         meta = dict(db.execute("SELECT key,value FROM meta"))
         where = "active=1" if include_acknowledged else "active=1 AND acknowledged=0"
         counts = dict(db.execute("SELECT kind,COUNT(*) FROM alerts WHERE active=1 AND acknowledged=0 GROUP BY kind"))
@@ -211,38 +182,27 @@ def status(home, include_acknowledged=False, limit=100):
         return {"initialized": meta.get("initialized") == "1", "last_run": meta.get("last_run", ""),
                 "registry_count": int(meta.get("registry_count", "0")), "pending_count": sum(counts.values()),
                 "counts": counts, "alerts": alerts, "shown": len(alerts)}
-    finally:
-        db.close()
-
+ 
 def acknowledge(home, alert_id):
     if not isinstance(alert_id, str) or len(alert_id) != 32:
         raise ValueError("Provide the alert ID from monitor status")
     if not (Path(home) / DB_NAME).exists():
         raise ValueError("Run monitoring first")
-    db = connect(home, True)
-    try:
+    with metadata.connect(home, metadata.MONITOR, write=True) as db:
         result = db.execute("UPDATE alerts SET acknowledged=1 WHERE id=? AND active=1", (alert_id,))
         db.commit()
         if not result.rowcount:
             raise ValueError("No active alert with that ID")
-    finally:
-        db.close()
-
+ 
 def history(home, broker=None, limit=100):
     """Read original append-only exposure events; do not create a database."""
-    path = Path(home) / "privacy_exposure.sqlite3"
-    if path.is_symlink():
-        raise ValueError("Refusing symlinked exposure database")
-    if not path.exists():
-        return []
-    db = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
-    db.row_factory = sqlite3.Row
-    try:
+    with metadata.connect(home, metadata.EXPOSURE) as db:
+        if db is None:
+            return []
+        db.row_factory = sqlite3.Row
         query = "SELECT id,broker,status,evidence_type,evidence_host,recorded_at FROM events"
         args = []
         if broker is not None:
             query += " WHERE broker=?"
             args.append(broker)
         return [dict(row) for row in db.execute(query + " ORDER BY id DESC LIMIT ?", args + [limit])]
-    finally:
-        db.close()
