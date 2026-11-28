@@ -308,7 +308,7 @@ def render(data, nonce=None):
             table(("Broker", "State", "Evidence type", "Evidence host", "Recorded"),
                   [(names.get(k, k), v["status"], v["evidence_type"], v["evidence_host"], v["recorded_at"])
                    for k, v in data["exposures"].items()]) +
-            "<h2 id='discovery'>Privacy-preserving discovery</h2><p>Local investigation leads only. No personal searches have been sent. These are people-search candidates without an active or historical removal case; review your own records manually. The CLI can analyze copied evidence offline.</p>" +
+            "<h2 id='discovery'>Privacy-preserving discovery</h2><p>Local investigation leads only. No personal searches have been sent. These are people-search candidates without an existing exposure case (except dismissed candidates); review your own records manually. The CLI can analyze copied evidence offline.</p>" +
             table(("Broker ID", "Broker", "Priority", "Classification confidence", "Published website hosts"),
                   [(v["broker_id"], v["name"], v["priority"], v["classification_confidence"], ", ".join(v["website_hosts"]))
                    for v in data["discovery_plan"]]) +

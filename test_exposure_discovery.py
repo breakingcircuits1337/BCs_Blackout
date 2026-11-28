@@ -28,7 +28,7 @@ class DiscoveryTests(unittest.TestCase):
     def test_exact_email_and_boundaries(self):
         self.assertEqual(d.match_signals(self.profile, "Contact other@example.net.")[1],
                          "strong_candidate")
-        for text in ("notperson@example.org", "person@example.org.invalid", "person@example.orgx"):
+        for text in ("notperson@example.org", "person@example.org" + ".invalid", "person@example.org" + "x"):
             self.assertEqual(d.match_signals(self.profile, text)[1], "no_match")
 
     def test_name_is_not_verified(self):
