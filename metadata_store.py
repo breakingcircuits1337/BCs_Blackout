@@ -32,6 +32,8 @@ def path_for(home, name):
 
 def storage(home, name):
     path = path_for(home, name)
+    if path.parent.is_symlink():
+        raise security.SecurityError("Refusing symlinked metadata directory")
     if not path.exists():
         return "absent"
     with path.open("rb") as stream:
@@ -130,6 +132,7 @@ def connect(home, name, write=False):
             yield None
             return
         if vaulted:
+            sidecars(path)
             key, salt = security.session_key(home)
             db = unseal(name, security.read_bytes(path), key, salt) if mode == "encrypted" else memory(name)
             try:

@@ -126,6 +126,18 @@ class MetadataTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             recovery.restore(raw, dest, self.phrase)
 
+    def test_encrypted_alert_ack_and_reopen(self):
+        s.enable(self.home, self.phrase)
+        self.exposure()
+        p.record_exposure(self.home, self.registry, self.key, "reported_removed", "broker_response", self.url, True)
+        self.monitor()
+        alert = cpems.status(self.home)["alerts"][0]
+        cpems.acknowledge(self.home, alert["id"])
+        self.assertEqual(cpems.status(self.home)["pending_count"], 0)
+        s.clear()
+        s.read_state(self.home, self.phrase)
+        self.assertEqual(cpems.status(self.home, True)["alerts"][0]["acknowledged"], 1)
+
     def test_writer_contention_and_read_only(self):
         s.enable(self.home, self.phrase)
         self.exposure()
@@ -137,6 +149,11 @@ class MetadataTests(unittest.TestCase):
         self.assertEqual((self.home / m.EXPOSURE).read_bytes(), before)
 
 class IntegrityTests(unittest.TestCase):
+    def test_unsafe_portable_names(self):
+        for name in ("CON", "NUL.txt", "COM1.vault", "LPT9.zip", "name.", "../escape"):
+            with self.assertRaises(s.SecurityError):
+                s.safe_name(name)
+
     def test_checksum_output(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "fixture.zip"

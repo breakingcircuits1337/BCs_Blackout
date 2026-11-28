@@ -96,6 +96,8 @@ def validated(raw, passphrase):
 def restore(raw, destination, passphrase):
     files = validated(raw, passphrase)
     destination = Path(destination)
+    if destination.parent.is_symlink():
+        raise security.SecurityError("Refusing a symlinked recovery parent")
     # Never overwrite or merge with an existing installation.
     destination.mkdir(mode=0o700, exist_ok=False)
     try:

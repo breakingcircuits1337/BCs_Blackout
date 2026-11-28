@@ -241,6 +241,9 @@ def self_test():
         try:
             session.enable_vault("fixture " + "passphrase only")
             session.unlock("fixture " + "passphrase only")
+            session.monitor()
+            if metadata.storage(folder, metadata.MONITOR) != "encrypted":
+                raise RuntimeError("Packaged encrypted monitoring smoke test failed")
             data = defense.model(folder, allow_prompt=False)
             if not data["brokers"] or "Personal Privacy Operations Center" not in defense.render(data):
                 raise RuntimeError("Packaged dashboard smoke test failed")

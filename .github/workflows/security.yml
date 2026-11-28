@@ -28,7 +28,11 @@ jobs:
         run: python -m pip install pip-audit bandit cyclonedx-bom
       - name: Dependency vulnerability audit
         run: python -m pip_audit -r resolved-dependencies.txt --no-deps
-      - name: Static application security analysis
+      - name: Static application security report (all severities)
+        if: always()
+        run: python -m bandit -r . -x './.git,./build,./dist,./release' -f json -o bandit-report.json --exit-zero
+      - name: Static application security gate (high severity and confidence)
+        if: always()
         run: python -m bandit -r . -x './.git,./build,./dist,./release' -lll -iii
       - name: Dependency SBOM
         if: always()
@@ -40,3 +44,4 @@ jobs:
           path: |
             resolved-dependencies.txt
             dependency-sbom.cdx.json
+            bandit-report.json

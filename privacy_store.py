@@ -269,6 +269,11 @@ def enable(home, passphrase):
 def safe_name(name):
     if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,150}", name):
         raise SecurityError("Invalid private file name")
+    # Refuse Windows device names and trailing dots on every OS for portable recovery.
+    if name.endswith(".") or name.split(".")[0].upper() in (
+            {"CON", "PRN", "AUX", "NUL"} | {"COM" + str(i) for i in range(1, 10)} |
+            {"LPT" + str(i) for i in range(1, 10)}):
+        raise SecurityError("Invalid private file name")
     return name
 
 def write_outbox(home, name, raw):
