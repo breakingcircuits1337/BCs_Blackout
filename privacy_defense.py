@@ -349,7 +349,7 @@ def render(data, nonce=None):
             "<p>Run <code>python privacy_defense.py discover plan</code> or <code>python privacy_defense.py discover scan --help</code> in a private terminal.</p>" +
             "<h2 id='requests'>Request history</h2><p>Legacy request states are not independent verification.</p>" +
             table(("Reference", "Broker", "State", "Due (UTC)"),
-                  [(v["ref"], names.get(v["broker"], v["broker"]), v["status"], date(v["due_at"]) for v in data["requests"]]) +
+                  [(v["ref"], names.get(v["broker"], v["broker"]), v["status"], date(v["due_at"])) for v in data["requests"]]) +
             "<h2 id='directory'>Broker intelligence</h2><p>Heuristic priorities are tentative. Unknown does not mean safe. Use browser Find to search.</p>" +
             table(("ID", "Broker", "Category", "Priority", "Confidence", "Basis", "Source", "Channel", "Exposure", "Skipped"),
                   [(v["id"], v["name"], v["category"], v["priority"], v["confidence"], v["basis"], v["source"],

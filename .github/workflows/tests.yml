@@ -37,6 +37,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
+      - name: Compile Python source before testing
+        run: python -m compileall -q .
       - name: Install optional vault crypto for security tests
         run: python -m pip install -r requirements-vault.txt
       - name: Tests, including the leak check
