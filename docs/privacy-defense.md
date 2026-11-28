@@ -233,3 +233,32 @@ Vault users receive an encrypted ZIP envelope in the existing outbox and must ex
 The verifier reads a plaintext package without extracting files, rejects unexpected/duplicate members, checks attachment declarations and compares member sizes and SHA-256 hashes with the manifest. It also returns a whole-package SHA-256 digest. Keep that digest separately if you want a later comparison. An unsigned manifest is not a digital signature, trusted timestamp, independent chain of custody, or proof that the underlying claims are true. A malicious party could replace the manifest and all files. The tool does not validate attachments or sign/file complaints.
 
     python -m unittest test_regulatory_evidence -v
+
+
+## Native desktop preview
+
+Start from source on a private computer:
+
+    python -m pip install -r requirements-vault.txt
+    python desktop_app.py
+
+Tkinter is included with most Windows/macOS Python installers; Linux distributions may require the python3-tk system package. Choose Unlock / start session, then complete the profile wizard. Setup imports the bundled public registry offline and does not replace existing contacts. No cloud account or API key is required.
+
+The desktop uses the same state, vault, exposure and monitoring databases as the CLI. Use a private user account and disk encryption; optional vault mode encrypts identity/request state and new drafts, not exposure/monitoring SQLite metadata. Enable the vault from the desktop after moving any old plaintext outbox files to protected storage. Lock closes private desktop windows, stops the loopback dashboard and clears in-process key references. Close existing browser tabs yourself; clipboard/browser history may retain information. No unattended unlock is provided.
+
+Desktop actions: setup/edit identity, enable/unlock vault, encrypted state backup, open the existing Operations Center, search the local broker directory, prepare one selected draft, review a request, mark a personally submitted request, run CPEMS, see local alerts, scan a user-selected own-data JSON file, record a reviewed suspected exposure, prepare a complaint ZIP with reviewed attachments, and explicitly export a vaulted file to plaintext. The desktop does not send emails, submit forms, file complaints, fetch live registry data or automate personal searches. Use the existing CLI for advanced workflows and manual correspondence; copy only reviewed information to your trusted mail app.
+
+The monitoring switch schedules checks in the running application at an interval of 5–1440 minutes. It is off by default, is not persisted, and stops when locked or closed. Local dialogs report newly displayed pending alerts, not OS-level background notifications. For unattended unvaulted monitoring use the documented OS scheduler. Registry change detection compares the installed bundled snapshot; updating the application/dataset is required for new registry data.
+
+### Packaging and installation
+
+The desktop build workflow produces native portable packages on Windows, Linux and macOS, plus a per-user Windows Inno Setup installer. It uploads build artifacts to the workflow run, not a public release. The packages are unsigned preview builds; verify the source/run before installing. Windows SmartScreen and macOS Gatekeeper may warn or block unsigned builds; do not disable system protections. Use source execution if your system does not trust the binary. Linux and macOS archives preserve executable permissions and symlinks.
+
+To build on your own platform:
+
+    python -m pip install -r requirements-desktop.txt
+    python desktop_build.py
+
+Build output is in release/. Unpack the portable archive into a private application folder and run PrivacyDefense (Windows: PrivacyDefense.exe; macOS: PrivacyDefense.app). On Windows the setup executable installs for the current user and offers a shortcut. Uninstall does not remove personal data. Linux/macOS use portable archives rather than native package installers. The package bundles Python, Tkinter, crypto support and all local dashboard/registry resources; no cross-compilation is implied. A source checkout can use desktop_app.py --data-dir with a separate private directory; the packaged executable accepts the same option. Do not put personal state inside the application bundle or a public repository.
+
+The desktop workflow runs headless core tests, a Linux virtual-display GUI smoke test, and a native packaged resource/crypto smoke test. Trigger it manually or with a desktop-v* tag after reviewing CI. Publishing a release and signing/notarizing binaries are separate maintainer actions.

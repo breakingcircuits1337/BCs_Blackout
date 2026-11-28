@@ -1,0 +1,2 @@
+-r requirements-vault.txt
+pyinstaller>=6.11,<7
