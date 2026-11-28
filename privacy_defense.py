@@ -17,6 +17,7 @@ import privacy_operations as operations
 import cpems
 import privacy_store as security
 import regulatory_evidence as regulatory
+import metadata_store as metadata
 
 ROOT = Path(__file__).resolve().parent
 STATES = ("suspected", "confirmed", "removal_requested", "reported_removed",
@@ -179,23 +180,6 @@ def relationship_graph(rows, reviewed=None):
                 if len(members) > 1]
     return {"nodes": nodes, "edges": edges, "shared_domains": clusters}
 
-def open_exposures(home):
-    """Separate local database; no identity fields or raw listing URLs retained."""
-    home = Path(home)
-    home.mkdir(mode=0o700, parents=True, exist_ok=True)
-    path = home / "privacy_exposure.sqlite3"
-    if path.is_symlink():
-        raise ValueError("Refusing a symlinked exposure database")
-    fd = os.open(str(path), os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
-    os.close(fd)
-    if os.name == "posix":
-        os.chmod(path, 0o600)
-    db = sqlite3.connect(str(path))
-    db.execute("""CREATE TABLE IF NOT EXISTS events (
-        id INTEGER PRIMARY KEY, broker TEXT NOT NULL, status TEXT NOT NULL,
-        evidence_type TEXT NOT NULL, evidence_host TEXT NOT NULL, recorded_at TEXT NOT NULL)""")
-    return db
-
 def record_exposure(home, registry, broker, status, evidence_type, evidence, confirmed=False):
     if broker not in registry:
         raise ValueError("Unknown broker ID")
@@ -209,8 +193,7 @@ def record_exposure(home, registry, broker, status, evidence_type, evidence, con
         raise ValueError("Verified removal and reappearance require a manual recheck")
     if status == "reported_removed" and evidence_type != "broker_response":
         raise ValueError("Reported removal requires broker response evidence")
-    db = open_exposures(home)
-    try:
+    with metadata.connect(home, metadata.EXPOSURE, write=True) as db:
         db.execute("BEGIN IMMEDIATE")
         previous = db.execute("SELECT status FROM events WHERE broker=? ORDER BY id DESC LIMIT 1",
                               (broker,)).fetchone()
@@ -221,22 +204,14 @@ def record_exposure(home, registry, broker, status, evidence_type, evidence, con
                    (broker, status, evidence_type, domain(evidence),
                     datetime.datetime.now(datetime.timezone.utc).isoformat()))
         db.commit()
-    finally:
-        db.close()
 
 def exposures(home):
-    path = Path(home) / "privacy_exposure.sqlite3"
-    if not path.exists():
-        return {}
-    if path.is_symlink():
-        raise ValueError("Refusing a symlinked exposure database")
-    db = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
-    try:
+    with metadata.connect(home, metadata.EXPOSURE) as db:
+        if db is None:
+            return {}
         return {row[0]: {"status": row[1], "evidence_type": row[2],
                          "evidence_host": row[3], "recorded_at": row[4]}
                 for row in db.execute("SELECT broker,status,evidence_type,evidence_host,recorded_at FROM events ORDER BY id")}
-    finally:
-        db.close()
 
 def model(home=None, bundled=None, review_file=None, allow_prompt=True):
     home = Path(home) if home is not None else data_home()
@@ -456,6 +431,11 @@ def _main(argv=None):
     vault_actions.add_parser("enable")
     vault_actions.add_parser("status")
     vault_actions.add_parser("backup").add_argument("name")
+    vault_actions.add_parser("migrate-metadata")
+    vault_actions.add_parser("full-backup").add_argument("name")
+    restore = vault_actions.add_parser("restore")
+    restore.add_argument("file", type=Path)
+    restore.add_argument("destination", type=Path)
     vault_actions.add_parser("export").add_argument("name")
     monitor = subs.add_parser("monitor", help="CPEMS local monitoring and review alerts")
     monitor_actions = monitor.add_subparsers(dest="monitor_action", required=True)
@@ -532,12 +512,13 @@ def _main(argv=None):
         if args.command == "record":
             registry, _, _ = snapshot(home)
             # Prompt instead of putting a potentially identifying URL in shell history.
-            import getpass
-            url = getpass.getpass("Evidence URL (only host retained): ")
+            url = security.prompt("Evidence URL (only host retained): ")
             record_exposure(home, registry, args.broker, args.status, args.type, url, args.confirm)
             print("Local exposure event recorded.")
             return 0
         if args.command == "monitor":
+            if security.is_vault(home):
+                security.read_state(home)
             if args.monitor_action == "run":
                 data = model(home, review_file=args.review_file)
                 value = cpems.run(home, data, ROOT / "brokers.json")

@@ -81,10 +81,10 @@ def atomic_write(path, raw):
             os.unlink(tmp)
 
 @contextlib.contextmanager
-def writer_lock(home):
+def writer_lock(home, lock_name='writer.lock'):
     """Serialize cooperating CLI/MCP state writers; kernel releases lock on exit."""
     folder = private_dir(private_dir(home) / ".security")
-    path = checked_file(folder / "writer.lock")
+    path = checked_file(folder / safe_name(lock_name))
     fd = os.open(str(path), os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0) |
                  getattr(os, "O_BINARY", 0), 0o600)
     acquired = False
@@ -218,6 +218,17 @@ def read_state(home, passphrase=None, allow_prompt=True):
     _keys[sid] = key
     return state
 
+def session_key(home):
+    """Return an already authenticated vault key without prompting."""
+    value = envelope(home)
+    salt = parameters(value)
+    key = _keys.get(session_id(home, salt))
+    if key is None:
+        raise SecurityError("Vault is locked; unlock it before accessing encrypted metadata")
+    decrypt(key, value, state_aad(salt))
+    return key, salt
+
+
 def write_state(home, state):
     path = private_dir(home) / "state.json"
     if is_vault(home):
@@ -257,6 +268,11 @@ def enable(home, passphrase):
 
 def safe_name(name):
     if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,150}", name):
+        raise SecurityError("Invalid private file name")
+    # Refuse Windows device names and trailing dots on every OS for portable recovery.
+    if name.endswith(".") or name.split(".")[0].upper() in (
+            {"CON", "PRN", "AUX", "NUL"} | {"COM" + str(i) for i in range(1, 10)} |
+            {"LPT" + str(i) for i in range(1, 10)}):
         raise SecurityError("Invalid private file name")
     return name
 
@@ -321,17 +337,33 @@ def backup(home, name):
 def vault_command(home, args):
     action = args.vault_action
     if action == "status":
-        return {"enabled": is_vault(home), "encryption": "AES-256-GCM / scrypt" if is_vault(home) else "none"}
+        import metadata_store as metadata
+        return {"enabled": is_vault(home), "encryption": "AES-256-GCM / scrypt" if is_vault(home) else "none",
+                "metadata": metadata.status(home)}
+    if action == "restore":
+        import vault_recovery
+        phrase = prompt("Recovery snapshot passphrase: ")
+        if prompt("Restore to a new directory only. Type RESTORE to approve: ") != "RESTORE":
+            return {"restored": False}
+        return vault_recovery.restore(read_bytes(args.file), args.destination, phrase)
     with writer_lock(home):
         if action == "enable":
             phrase = prompt("New vault passphrase (12+ characters): ")
             if phrase != prompt("Repeat passphrase: "):
                 raise SecurityError("Passphrases did not match")
             enable(home, phrase)
-            return {"enabled": True, "warning": "Old copies/backups and separate databases are not encrypted"}
+            return {"enabled": True, "warning": "Old copies/backups are not erased; run vault migrate-metadata for existing databases"}
         if not is_vault(home):
             raise SecurityError("Enable the vault first")
         read_state(home)
+        if action == "migrate-metadata":
+            import metadata_store as metadata
+            if prompt("Close other application versions and protect a backup first. Type MIGRATE to approve: ") != "MIGRATE":
+                return {"migrated": False}
+            return metadata.migrate(home)
+        if action == "full-backup":
+            import vault_recovery
+            return {"encrypted_recovery_snapshot": vault_recovery.backup(home, args.name)}
         if action == "backup":
             return {"encrypted_backup": backup(home, args.name)}
         if action == "export":
