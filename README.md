@@ -103,6 +103,6 @@ See [release process](docs/RELEASE_PROCESS.md) and [v1.0.0 release notes](docs/R
 
 ## License, history and contributions
 
-MIT-licensed software. BC's Blackout builds on the original f*ck_data_brokers.py project and its contributors; original copyright and license are retained. The earlier README and project history remain in Git. The product name and mechanical griffin identify the Breaking Circuits project; the software license does not imply endorsement by a regulator, data broker or other organisation.
+MIT-licensed software. BC's Blackout builds on the original [f*ck_data_brokers.py project](https://databrokers.dev/) ([source](https://github.com/gary23w/f-ck_data_brokers)) and its contributors; original copyright and license are retained. The earlier README and project history remain in Git. The product name and mechanical griffin identify the Breaking Circuits project; the software license does not imply endorsement by a regulator, data broker or other organisation.
 
 Contributions are welcome. Never submit personal data, real correspondence, private evidence, credentials or vault files. See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
